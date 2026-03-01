@@ -1,0 +1,92 @@
+{
+  "projectType": "saas",
+  "projectName": "GitHub User Estimation",
+  "projectDescription": "A statistical web application that estimates GitHub's total user population using stratified random sampling and real-time frontier tracking",
+  "theme": "aspen",
+  "primaryColor": "#639BE6",
+  "lightColor": "#34D399",
+  "darkColor": "#1e293b",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "introduction",
+              "how-it-works"
+            ]
+          },
+          {
+            "group": "Methodology",
+            "pages": [
+              "methodology/overview",
+              "methodology/stratified-sampling",
+              "methodology/strata-definitions",
+              "methodology/mathematical-framework",
+              "methodology/confidence-intervals"
+            ]
+          },
+          {
+            "group": "Features",
+            "pages": [
+              "features/dashboard",
+              "features/realtime-monitor",
+              "features/statistical-validation",
+              "features/population-analysis"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Technical Reference",
+        "groups": [
+          {
+            "group": "Architecture",
+            "pages": [
+              "technical/architecture",
+              "technical/data-layer",
+              "technical/api-endpoints"
+            ]
+          },
+          {
+            "group": "Components",
+            "pages": [
+              "technical/components/charts",
+              "technical/components/statistics",
+              "technical/components/realtime"
+            ]
+          },
+          {
+            "group": "Development",
+            "pages": [
+              "development/setup",
+              "development/data-updates",
+              "development/deployment"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Stratified random sampling across 7 GitHub ID strata",
+    "Real-time frontier tracking with binary search algorithm",
+    "Bootstrap confidence intervals with 1,000 iterations",
+    "Interactive statistical validation and unbiasedness verification",
+    "Population demographic analysis (account types, creation trends, activity metrics)",
+    "Daily automated updates via GitHub Actions",
+    "Live dashboard with growth projections",
+    "Comprehensive mathematical framework with LaTeX rendering"
+  ],
+  "publicApiSurface": [
+    "GET /api/probe - Frontier discovery and estimation API",
+    "getBaseline() - Access baseline study results",
+    "getHistory() - Historical estimation data",
+    "getLatestEstimate() - Current population estimate",
+    "getLatestFrontier() - Current frontier ID",
+    "formatNumber() - Number formatting utilities",
+    "formatPercent() - Percentage formatting"
+  ]
+}

@@ -1,0 +1,354 @@
+---
+title: Utility components
+description: Documentation for helper and utility components used throughout the application
+---
+
+## Overview
+
+This page documents utility components that provide supporting functionality for the main features, including figure galleries, mathematical rendering, and projection cards.
+
+## MathBlock Component
+
+Client-side component for rendering LaTeX mathematical notation using KaTeX.
+
+### Purpose
+
+Renders mathematical formulas and equations in both inline and display modes throughout the methodology pages.
+
+### Implementation
+
+```tsx
+// source/src/components/math-block.tsx
+"use client";
+
+import { useEffect, useRef } from "react";
+import katex from "katex";
+import "katex/dist/katex.min.css";
+
+interface MathBlockProps {
+  math: string;        // LaTeX string to render
+  display?: boolean;   // Display mode (block) vs inline
+  className?: string;  // Additional CSS classes
+}
+
+export function MathBlock({ 
+  math, 
+  display = true, 
+  className = "" 
+}: MathBlockProps) {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (ref.current) {
+      katex.render(math, ref.current, {
+        displayMode: display,
+        throwOnError: false,
+        trust: true,
+      });
+    }
+  }, [math, display]);
+
+  return (
+    <span
+      ref={ref}
+      className={`${display ? "block my-4 overflow-x-auto" : "inline"} ${className}`}
+    />
+  );
+}
+```
+
+### Props
+
+<ParamField path="math" type="string" required>
+  LaTeX string to render (e.g., `"\\hat{N} = \\sum_{h=1}^{H} M_h \\cdot \\hat{p}_h"`)
+</ParamField>
+
+<ParamField path="display" type="boolean" default="true">
+  When `true`, renders as block-level display math. When `false`, renders inline.
+</ParamField>
+
+<ParamField path="className" type="string">
+  Additional CSS classes to apply to the container
+</ParamField>
+
+### Usage Examples
+
+**Display mode (block):**
+
+```tsx
+import { MathBlock } from "@/components/math-block";
+
+<MathBlock math="\\hat{N} = \\sum_{h=1}^{H} M_h \\cdot \\hat{p}_h" />
+```
+
+**Inline mode:**
+
+```tsx
+<p>
+  The estimator <MathBlock math="\\hat{N}" display={false} /> is unbiased.
+</p>
+```
+
+### Features
+
+- **KaTeX rendering** - Fast, high-quality mathematical typesetting
+- **Error handling** - `throwOnError: false` prevents crashes on malformed LaTeX
+- **Trust mode** - Allows advanced LaTeX commands
+- **Overflow handling** - Horizontal scroll for wide equations
+- **Automatic re-render** - Updates when `math` or `display` props change
+
+### Used In
+
+- `/methodology` - All mathematical formulas and equations
+- Stratum definition cards
+- Bootstrap CI explanations
+- Realtime dashboard algorithm documentation
+
+---
+
+## FigureGallery Components
+
+Components for displaying research figures with captions and lightbox functionality.
+
+### FigureCard
+
+Individual figure card with click-to-expand lightbox.
+
+```tsx
+// source/src/components/figure-gallery.tsx
+interface FigureCardProps {
+  src: string;    // Path to image file
+  figKey: string; // Key in FIGURE_CAPTIONS constant
+}
+
+function FigureCard({ src, figKey }: FigureCardProps) {
+  const [expanded, setExpanded] = useState(false);
+  const caption = FIGURE_CAPTIONS[figKey];
+  
+  // Renders:
+  // - Clickable card with image
+  // - Title and description from constants
+  // - Full-screen lightbox on click
+}
+```
+
+### SingleFigure
+
+Exports a single figure with caption.
+
+```tsx
+export function SingleFigure({ 
+  src, 
+  figKey 
+}: FigureCardProps) {
+  return <FigureCard src={src} figKey={figKey} />;
+}
+```
+
+**Usage:**
+
+```tsx
+import { SingleFigure } from "@/components/figure-gallery";
+
+<SingleFigure 
+  figKey="fig1_unbiasedness" 
+  src="/figures/fig1_unbiasedness.png" 
+/>
+```
+
+### FigureGallery
+
+Displays all figures in a responsive grid.
+
+```tsx
+export function FigureGallery() {
+  const figures = [
+    { key: "fig1_unbiasedness", src: "/figures/fig1_unbiasedness.png" },
+    { key: "fig2_correctness", src: "/figures/fig2_correctness.png" },
+    // ... all 10 figures
+  ];
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {figures.map((fig) => (
+        <FigureCard key={fig.key} figKey={fig.key} src={fig.src} />
+      ))}
+    </div>
+  );
+}
+```
+
+**Usage:**
+
+```tsx
+import { FigureGallery } from "@/components/figure-gallery";
+
+// On the Results page "All Figures" tab
+<FigureGallery />
+```
+
+### Figure Captions
+
+Captions are centrally managed in `/src/lib/constants.ts`:
+
+```tsx
+export const FIGURE_CAPTIONS: Record<string, { 
+  title: string; 
+  description: string 
+}> = {
+  fig1_unbiasedness: {
+    title: "Figure 1: Unbiasedness Proof",
+    description: "Scatter of partition estimates..."
+  },
+  // ... 9 more figures
+};
+```
+
+### Lightbox Features
+
+- **Click to expand** - Full-screen overlay with larger image
+- **Close on background click** - Click outside image to close
+- **ESC key support** - Press ESC to close (browser default)
+- **High-resolution display** - Loads full image in lightbox
+- **Smooth transitions** - Fade-in/fade-out animations
+
+---
+
+## ProjectionsCard Component
+
+Displays future population projections based on historical growth rates.
+
+### Purpose
+
+Calculates and displays estimated GitHub user population at 30 days, 90 days, and 1 year in the future.
+
+### Implementation
+
+```tsx
+// source/src/components/projections-card.tsx
+"use client";
+
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getBaseline, getHistory } from "@/lib/data";
+
+export function ProjectionsCard() {
+  const baseline = getBaseline();
+  const history = getHistory();
+
+  const latest = history[history.length - 1];
+  const currentFrontier = latest.frontier_id;
+  const currentEstimate = latest.estimated_total;
+  const validityRate = baseline.estimate.validity_rate;
+
+  // Compute average daily growth from history
+  const avgDailyGrowth =
+    history.length >= 2
+      ? (history[history.length - 1].frontier_id - history[0].frontier_id) /
+        Math.max(history.length - 1, 1)
+      : 400_000;
+
+  const avgDailyUsers = Math.round(avgDailyGrowth * validityRate);
+
+  const projections = [
+    { days: 30, label: "30 Days", color: "blue" },
+    { days: 90, label: "90 Days", color: "purple" },
+    { days: 365, label: "1 Year", color: "orange" },
+  ].map((p) => {
+    const projFrontier = currentFrontier + Math.round(avgDailyGrowth * p.days);
+    const projUsers = Math.round(projFrontier * validityRate);
+    const growth = projUsers - currentEstimate;
+    const growthPct = ((growth / currentEstimate) * 100).toFixed(1);
+    return { ...p, projFrontier, projUsers, growth, growthPct };
+  });
+
+  // Renders projection cards and milestone countdown
+}
+```
+
+### Data Source
+
+- **Current estimate** - Latest entry from `history.json`
+- **Validity rate** - From `baseline.json` (81.8%)
+- **Historical growth** - Computed from `history.json` daily records
+
+### Calculation Method
+
+1. **Average daily frontier growth**:
+   ```
+   avgDailyGrowth = (latest_frontier - first_frontier) / days_between
+   ```
+
+2. **Average daily user growth**:
+   ```
+   avgDailyUsers = avgDailyGrowth × validity_rate
+   ```
+
+3. **Future projection**:
+   ```
+   projected_users = current_frontier + (avgDailyGrowth × days) × validity_rate
+   ```
+
+### Display Format
+
+<Info>
+  **Example Output:**
+  
+  **30 Days**: 216.8M users (+2.7M, +1.3%)
+  
+  **90 Days**: 222.1M users (+8.0M, +3.7%)
+  
+  **1 Year**: 247.5M users (+33.4M, +15.6%)
+</Info>
+
+### Milestone Tracking
+
+Also displays countdown to next milestone (e.g., 225M users):
+
+```tsx
+const nextMilestone = 225_000_000;
+const daysToMilestone = Math.ceil(
+  (nextMilestone - currentEstimate) / avgDailyUsers
+);
+```
+
+### Used In
+
+- Dashboard home page (`/`)
+- Below the growth trend chart
+- Provides forward-looking context
+
+---
+
+## Best Practices
+
+### MathBlock
+
+<Tip>
+  Always escape backslashes in LaTeX strings: `"\\hat{N}"` not `"\hat{N}"`
+</Tip>
+
+<Warning>
+  Use `display={false}` for inline math to avoid layout shifts
+</Warning>
+
+### FigureGallery
+
+<Tip>
+  Store all figure images in `/public/figures/` for consistent paths
+</Tip>
+
+<Note>
+  Update `FIGURE_CAPTIONS` in `constants.ts` when adding new figures
+</Note>
+
+### ProjectionsCard
+
+<Info>
+  Projections assume linear growth - actual growth may vary based on GitHub adoption patterns
+</Info>
+
+## Related Documentation
+
+- [Charts](/technical/components/charts) - Main visualization components
+- [Statistics](/technical/components/statistics) - Statistical display components
+- [Data Layer](/technical/data-layer) - Data access patterns for components

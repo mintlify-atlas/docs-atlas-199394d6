@@ -46,7 +46,8 @@
               "features/dashboard",
               "features/realtime-monitor",
               "features/statistical-validation",
-              "features/population-analysis"
+              "features/population-analysis",
+              "features/research-report"
             ]
           }
         ]
@@ -67,7 +68,8 @@
             "pages": [
               "technical/components/charts",
               "technical/components/statistics",
-              "technical/components/realtime"
+              "technical/components/realtime",
+              "technical/components/utilities"
             ]
           },
           {

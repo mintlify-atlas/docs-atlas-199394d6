@@ -1,0 +1,154 @@
+---
+title: Research report
+description: Access the complete PDF research report with detailed statistical analysis and validation figures
+---
+
+## Overview
+
+The Research Report page provides access to the complete PDF document containing the full statistical analysis, methodology details, validation figures, and comprehensive results from the GitHub user estimation study.
+
+## Features
+
+<CardGroup cols={2}>
+  <Card title="PDF Viewer" icon="file-pdf">
+    Embedded PDF viewer for in-browser reading with full navigation
+  </Card>
+  <Card title="Download Option" icon="download">
+    One-click download button to save the report locally
+  </Card>
+  <Card title="Complete Analysis" icon="chart-line">
+    All figures, tables, and statistical proofs in publication format
+  </Card>
+  <Card title="Print-Ready" icon="print">
+    Formatted for printing with proper page breaks and citations
+  </Card>
+</CardGroup>
+
+## Report Contents
+
+The PDF report includes:
+
+### Statistical Methodology
+- Detailed explanation of stratified random sampling approach
+- Mathematical derivations of estimators and variance formulas
+- Bootstrap procedure for confidence interval construction
+- Unbiasedness proofs and consistency analysis
+
+### Validation Studies
+- Ground truth enumeration results (8 validation strata, 80,000 IDs)
+- Estimation accuracy at different sampling rates
+- Partition analysis for unbiasedness verification
+- Convergence analysis showing estimator stability
+
+### Figures and Visualizations
+
+All 10 figures from the study:
+
+1. **Unbiasedness Proof** - Scatter of partition estimates confirming unbiased behavior
+2. **Correctness Proof** - Mean estimate with CI error bars across budget levels
+3. **Relative Error Distribution** - Boxplots showing error vs sampling rate
+4. **Validity Rate by Stratum** - Bar chart with bootstrap CIs per stratum
+5. **Bootstrap Distribution** - Histogram of 1,000 bootstrap resamples
+6. **Multi-Metric Summary** - Population metrics with confidence intervals
+7. **Stratum Metrics Heatmap** - Normalized comparison across all strata
+8. *(Reserved)*
+9. **Convergence Plot** - Running estimate as samples accumulate
+10. **Validation Scatter** - Estimated vs ground truth valid counts
+
+### Results Summary
+
+<Info>
+  **Point Estimate**: 214.1M valid GitHub users (as of February 2026)
+  
+  **95% Confidence Interval**: [212.5M, 215.7M]
+  
+  **Relative CI Width**: ±1.48% (high precision)
+</Info>
+
+## Implementation
+
+The report page is implemented at `/report` using Next.js:
+
+```tsx
+// source/src/app/report/page.tsx
+export default function ReportPage() {
+  return (
+    <div className="space-y-6">
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-2">
+          <h1>Research Report</h1>
+          <p>Complete statistical analysis of GitHub user population estimation.</p>
+        </div>
+        <a href="/report.pdf" download>
+          <Button variant="outline" className="gap-2">
+            Download PDF
+          </Button>
+        </a>
+      </div>
+
+      <Card>
+        <CardContent className="p-0">
+          <iframe
+            src="/report.pdf"
+            className="w-full border-0"
+            style={{ height: "85vh" }}
+            title="GitHub User Estimation Report"
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+```
+
+### PDF Location
+
+The report PDF is served from the public directory:
+
+```
+public/
+└── report.pdf  # Complete research report
+```
+
+## User Experience
+
+### Desktop View
+- Large embedded PDF viewer (85vh height)
+- Download button in top-right corner
+- Full navigation controls from browser PDF viewer
+- Searchable text within the PDF
+
+### Mobile View
+- Responsive iframe that adapts to screen size
+- Native PDF viewer on mobile devices
+- Download option for offline reading
+
+### Accessibility
+- PDF includes proper heading structure
+- Alt text for all figures
+- Screen reader compatible
+- Keyboard navigation supported
+
+## Navigation Access
+
+The report is accessible from:
+
+1. **Main navigation** - "Report" link in the top navigation bar
+2. **Dashboard** - Quick link card to the research report
+3. **Direct URL** - `/report` route
+
+## Best Practices
+
+<Tip>
+  For the best reading experience, download the PDF and open it in a dedicated PDF reader like Adobe Acrobat or Preview (macOS).
+</Tip>
+
+<Note>
+  The report PDF is a static snapshot from the baseline study. For the latest real-time estimates, visit the [Realtime Monitor](/features/realtime-monitor) or [Dashboard](/features/dashboard).
+</Note>
+
+## Related Documentation
+
+- [Statistical Validation](/features/statistical-validation) - Interactive validation results
+- [Methodology Overview](/methodology/overview) - High-level methodology summary
+- [Mathematical Framework](/methodology/mathematical-framework) - Complete formulas and proofs

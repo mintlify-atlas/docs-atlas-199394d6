@@ -1,0 +1,295 @@
+---
+title: 'System Architecture'
+description: 'Overview of the Next.js 14 App Router architecture and application structure'
+---
+
+## Overview
+
+The GitHub User Estimation application is built with **Next.js 14** using the App Router architecture. The system combines static data analysis with real-time frontier tracking through a hybrid rendering approach.
+
+## Technology Stack
+
+### Core Framework
+- **Next.js 14.2.35** - React framework with App Router
+- **React 18** - UI library
+- **TypeScript 5** - Type-safe development
+- **Tailwind CSS 3.4** - Utility-first styling
+
+### Key Dependencies
+- **Recharts 3.7** - Data visualization
+- **Radix UI** - Accessible component primitives
+- **KaTeX 0.16** - Mathematical formula rendering
+- **React CountUp** - Animated number displays
+
+### Runtime
+- **Edge Runtime** for API routes (low latency, global distribution)
+
+## Application Structure
+
+### Directory Layout
+
+```
+src/
+├── app/                    # Next.js App Router pages
+│   ├── layout.tsx         # Root layout with navigation
+│   ├── page.tsx           # Home page (SSG)
+│   ├── methodology/       # Methodology page
+│   ├── results/           # Results visualization page
+│   ├── realtime/          # Real-time frontier tracking
+│   ├── report/            # Detailed report page
+│   └── api/
+│       └── probe/         # Frontier detection endpoint
+│           └── route.ts
+├── components/            # React components
+│   ├── hero-stats.tsx
+│   ├── growth-chart.tsx
+│   ├── realtime-dashboard.tsx
+│   ├── population-charts.tsx
+│   └── ...
+├── lib/                   # Utility functions
+│   ├── data.ts           # Data access layer
+│   ├── utils.ts          # Shared utilities
+│   └── constants.ts      # Application constants
+└── data/                  # Static JSON data
+    ├── baseline.json     # Baseline study results
+    └── history.json      # Daily frontier tracking
+```
+
+## Rendering Strategy
+
+### Static Generation (SSG)
+
+Most pages use Static Site Generation for optimal performance:
+
+- **Home page** (`/`) - Pre-rendered with latest data
+- **Methodology** (`/methodology`) - Fully static content
+- **Results** (`/results`) - Charts rendered from static data
+- **Report** (`/report`) - Comprehensive static analysis
+
+### Client-Side Rendering (CSR)
+
+The real-time dashboard uses client-side rendering:
+
+- **Real-time page** (`/realtime`) - Interactive frontier tracking
+- Fetches live data from `/api/probe` endpoint
+- Updates UI reactively based on probe results
+
+### Edge Runtime API
+
+The probe endpoint runs on Edge Runtime:
+
+```typescript
+// src/app/api/probe/route.ts
+export const runtime = "edge";
+export const dynamic = "force-dynamic";
+```
+
+**Benefits:**
+- Low latency global distribution
+- Reduced cold start times
+- Efficient GitHub API probing
+
+## Data Flow Architecture
+
+```mermaid
+graph TD
+    A[GitHub API] -->|Daily Cron| B[baseline.json]
+    A -->|Daily Cron| C[history.json]
+    B --> D[Data Layer lib/data.ts]
+    C --> D
+    D --> E[Static Pages]
+    D --> F[React Components]
+    G[Real-time UI] -->|HTTP| H[/api/probe]
+    H -->|Probes| A
+    H -->|Response| G
+```
+
+### Data Sources
+
+1. **baseline.json** - Stratified sampling study results (updated periodically)
+2. **history.json** - Daily frontier tracking (updated by GitHub Action)
+3. **Live probes** - Real-time GitHub API queries via `/api/probe`
+
+## Component Architecture
+
+### Layout Components
+
+**Root Layout** (`app/layout.tsx`):
+```typescript
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en" className="dark">
+      <body>
+        <Nav />           {/* Global navigation */}
+        <main>{children}</main>
+        <footer>...</footer>
+      </body>
+    </html>
+  );
+}
+```
+
+### Page Components
+
+Each page is a self-contained module:
+
+```typescript
+// app/page.tsx - Home page
+import { HeroStats } from "@/components/hero-stats";
+import { GrowthChart } from "@/components/growth-chart";
+
+export default function HomePage() {
+  return (
+    <>
+      <HeroStats />
+      <GrowthChart />
+      {/* ... */}
+    </>
+  );
+}
+```
+
+### Visualization Components
+
+Key chart components:
+- `GrowthChart` - Historical growth visualization
+- `PopulationCharts` - Demographic breakdowns
+- `RealtimeDashboard` - Live frontier tracking UI
+- `StratumTable` - Per-stratum data tables
+
+### Utility Components
+
+- `MathBlock` - KaTeX formula rendering
+- `StatsCards` - Metric display cards
+- `FigureGallery` - Image galleries with captions
+
+## State Management
+
+### Server State
+Static data is imported directly at build time:
+
+```typescript
+// lib/data.ts
+import baseline from "@/data/baseline.json";
+import history from "@/data/history.json";
+
+export function getBaseline() {
+  return baseline;
+}
+```
+
+### Client State
+Real-time features use React hooks:
+
+```typescript
+// components/realtime-dashboard.tsx
+const [scanResult, setScanResult] = useState<ScanResult | null>(null);
+const [isScanning, setIsScanning] = useState(false);
+
+const runScan = async () => {
+  const response = await fetch('/api/probe?mode=scan');
+  const data = await response.json();
+  setScanResult(data);
+};
+```
+
+## Styling Architecture
+
+### Tailwind CSS Configuration
+
+- **Dark mode** - Primary theme
+- **Custom color palette** - Brand-specific colors
+- **Responsive breakpoints** - Mobile-first design
+- **Custom utilities** - Extended with project-specific classes
+
+### CSS Variables
+
+```css
+/* globals.css */
+:root {
+  --font-geist-sans: /* Custom font */;
+  --font-geist-mono: /* Monospace font */;
+}
+```
+
+### Component Styling Pattern
+
+Utility-first approach with semantic grouping:
+
+```typescript
+<div className="flex items-center gap-3 mb-4">
+  <span className="text-[10px] font-semibold uppercase tracking-[0.18em]">
+    Section Label
+  </span>
+</div>
+```
+
+## Build & Deployment
+
+### Build Process
+
+```bash
+npm run build
+```
+
+**Output:**
+- Static HTML for SSG pages
+- Optimized JavaScript bundles
+- CSS bundles with Tailwind optimizations
+- Edge Runtime functions for API routes
+
+### Environment Configuration
+
+- **Development**: `npm run dev` (localhost:3000)
+- **Production**: `npm run build && npm start`
+- **Edge deployment**: Vercel/Cloudflare recommended
+
+## Performance Characteristics
+
+### Static Pages
+- **TTFB**: &lt;100ms (CDN cached)
+- **FCP**: &lt;1s (pre-rendered HTML)
+- **LCP**: &lt;2s (optimized images)
+
+### API Routes
+- **Edge latency**: 50-200ms globally
+- **Probe endpoint**: 2-4s (depends on GitHub API)
+- **Caching**: Dynamic, no cache for real-time data
+
+## Security Considerations
+
+### API Rate Limiting
+- GitHub API has rate limits (60 req/hr unauthenticated)
+- Probe endpoint includes timeout (8s max)
+- Edge runtime provides DDoS protection
+
+### Data Validation
+- TypeScript ensures type safety
+- API responses validated before use
+- No user data stored or transmitted
+
+## Extensibility Points
+
+### Adding New Pages
+
+1. Create `app/new-page/page.tsx`
+2. Import data from `lib/data.ts`
+3. Add navigation link in `components/nav.tsx`
+
+### Adding New Data Sources
+
+1. Add JSON file to `src/data/`
+2. Export accessor in `lib/data.ts`
+3. Use in components via import
+
+### Adding New Visualizations
+
+1. Create component in `components/`
+2. Use Recharts for consistency
+3. Follow existing styling patterns
+
+## Related Documentation
+
+- [Data Layer](/technical/data-layer) - Data handling and access patterns
+- [API Endpoints](/technical/api-endpoints) - API route implementation
+- [Components](/technical/components/charts) - Component library reference

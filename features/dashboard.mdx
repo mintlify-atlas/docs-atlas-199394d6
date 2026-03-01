@@ -1,0 +1,175 @@
+---
+title: Dashboard
+description: Interactive dashboard showing GitHub's estimated user population with real-time trends and projections
+---
+
+The main dashboard provides an at-a-glance view of the GitHub user population estimation study, combining statistical results with live tracking data.
+
+## Hero Section
+
+The dashboard opens with an animated counter displaying the current population estimate based on the latest frontier scan:
+
+<CardGroup cols={2}>
+  <Card title="Current Estimate" icon="users">
+    **~215.5M valid GitHub users**
+    
+    Derived from stratified random sampling across the full ID space with 95% confidence interval [213.9M - 217.0M]
+  </Card>
+  <Card title="Study Details" icon="flask">
+    **16,000 random samples**
+    
+    Across 7 ID strata with 81.8% overall validity rate and 95% statistical confidence
+  </Card>
+</CardGroup>
+
+### Key Metrics Display
+
+Four primary stat cards showcase critical study results:
+
+- **Valid Users**: ~215.5M with 95% CI bounds
+- **Validity Rate**: 81.8% (13,099 valid out of 16,000 sampled)
+- **User/Org Split**: 92.7% users, 7.3% organizations
+- **Frontier ID**: Current highest ID tracked (updates daily)
+
+**Implementation**: `source/src/components/stats-cards.tsx:113-154`
+
+<Tabs>
+  <Tab title="Features">
+    - Animated counter on page load
+    - Interactive hover effects with spotlight gradients
+    - Color-coded stat cards with custom icons
+    - Real-time data pulled from baseline study results
+  </Tab>
+  <Tab title="Data Source">
+    ```typescript
+    // From source/src/components/hero-stats.tsx:22-47
+    const data = getBaseline();
+    const latest = getLatestHistory();
+    const target = latest.estimated_total;
+    
+    const STATS = [
+      { label: "Random Samples", value: "16,000" },
+      { label: "Validity Rate", value: "81.8%" },
+      { label: "ID Strata", value: "7" },
+      { label: "Confidence", value: "95%" },
+      { label: "Frontier ID", value: formatNumberFull(latest.frontier_id) }
+    ];
+    ```
+  </Tab>
+</Tabs>
+
+## Frontier & Estimate Trend Chart
+
+A dual-line chart visualizes how both the frontier ID and estimated user count have grown over time:
+
+<Note>
+  **Chart Type**: Recharts LineChart with CartesianGrid
+  
+  **Data Points**:
+  - Blue line: Frontier ID (highest valid GitHub ID)
+  - Green line: Estimated total valid users
+  
+  **Update Frequency**: Daily via GitHub Actions
+</Note>
+
+**Implementation**: `source/src/components/growth-chart.tsx:26-91`
+
+The chart features:
+- Responsive container adapting to screen size
+- Interactive tooltips showing exact values on hover
+- Compact mode for embedded display (192px height)
+- Full mode for detailed analysis (320px height)
+
+## Population Projections Card
+
+Forward-looking estimates predict GitHub's growth at three time horizons:
+
+<CardGroup cols={3}>
+  <Card title="30 Days" icon="calendar">
+    Extrapolated estimate based on current daily growth rate
+  </Card>
+  <Card title="90 Days" icon="calendar-days">
+    Quarterly projection with confidence bounds
+  </Card>
+  <Card title="1 Year" icon="calendar-week">
+    Annual forecast assuming consistent growth patterns
+  </Card>
+</CardGroup>
+
+<Warning>
+  Projections assume linear growth and may not account for seasonal variations, platform changes, or external events affecting GitHub registration rates.
+</Warning>
+
+## Quick Links Section
+
+Navigational cards guide users to deeper analysis:
+
+| Link | Description | Badge |
+|------|-------------|-------|
+| **Methodology** | Stratified sampling design, bootstrap CI, unbiasedness proofs | 24K API calls |
+| **Results** | Interactive charts, per-stratum breakdowns, partition analysis | 16K samples |
+| **Realtime Monitor** | Live frontier tracking via binary search | LIVE |
+| **Full Report** | Complete PDF research report with statistical methods | PDF |
+
+**Implementation**: `source/src/app/page.tsx:22-68`
+
+Each card includes:
+- Custom SVG icon
+- Descriptive text with methodology highlights
+- Status badge (API call count, sample size, or live indicator)
+- Hover animation with arrow transition
+
+## Visual Design Elements
+
+<Tabs>
+  <Tab title="Section Labels">
+    ```tsx
+    // Centered divider with uppercase label
+    function SectionLabel({ children }) {
+      return (
+        <div className="flex items-center gap-3 mb-4">
+          <div className="h-px flex-1" style={{ background: "rgba(255,255,255,0.06)" }} />
+          <span className="text-[10px] font-semibold uppercase tracking-[0.18em]">
+            {children}
+          </span>
+          <div className="h-px flex-1" style={{ background: "rgba(255,255,255,0.06)" }} />
+        </div>
+      );
+    }
+    ```
+  </Tab>
+  <Tab title="Animations">
+    - Staggered fade-in for stat cards (animate-in stagger-1 through stagger-5)
+    - Spotlight hover effect on stat cards using CSS custom properties
+    - Pulsing data indicator dots on live elements
+    - Counter animation on hero number (60 steps over 2.2 seconds)
+  </Tab>
+  <Tab title="Responsive Layout">
+    - Mobile: Single column stack
+    - Tablet (640px+): 2-column grid for quick links
+    - Desktop (1024px+): 4-column grid for stat cards
+    - Compact chart mode on mobile, full mode on desktop
+  </Tab>
+</Tabs>
+
+## Data Flow
+
+```mermaid
+graph LR
+    A[history.json] --> B[getLatestHistory]
+    C[baseline.json] --> D[getBaseline]
+    B --> E[Dashboard Components]
+    D --> E
+    E --> F[HeroStats]
+    E --> G[StatsCards]
+    E --> H[GrowthChart]
+    E --> I[ProjectionsCard]
+```
+
+All dashboard data originates from two static JSON files:
+- `baseline.json`: One-time study results (16K samples)
+- `history.json`: Daily frontier tracking log
+
+<Info>
+  The dashboard prioritizes clarity and immediate comprehension, presenting complex statistical concepts through visual design and progressive disclosure.
+</Info>

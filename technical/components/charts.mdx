@@ -1,0 +1,238 @@
+---
+title: 'Chart Components'
+description: 'Data visualization components for user growth and population analysis'
+---
+
+## Overview
+
+Chart components use **Recharts** to visualize GitHub user population data. All components are client-side rendered ("use client") and consume data from `@/lib/data`.
+
+---
+
+## GrowthChart
+
+**Location:** `source/src/components/growth-chart.tsx`
+
+Displays a dual-line chart showing historical growth of both the frontier ID and estimated user population over time.
+
+### Props
+
+<ParamField path="compact" type="boolean" default="false">
+  When `true`, renders a smaller chart (h-48 vs h-80) with reduced margins and no legend. Useful for dashboard widgets.
+</ParamField>
+
+### Data Source
+
+Retrieves historical data via `getHistory()` from `@/lib/data`, which returns an array of entries with:
+
+```typescript
+{
+  date: string,           // e.g., "Jan 20"
+  frontier_id: number,    // Highest GitHub ID observed
+  estimated_total: number // Stratified estimate of valid users
+}
+```
+
+### Visual Features
+
+- **Two lines:**
+  - **Frontier ID** (blue, `hsl(212, 72%, 58%)`): Raw ID growth
+  - **Estimated Users** (green, `hsl(140, 60%, 48%)`): Adjusted valid user count
+- **Responsive:** Adapts to container width
+- **Custom tooltip:** Shows formatted values for both metrics on hover
+- **Y-axis formatting:** Automatic number abbreviation (K/M) via `formatNumber()`
+
+### Usage
+
+```tsx
+import { GrowthChart } from "@/components/growth-chart";
+
+// Full-size chart
+<GrowthChart />
+
+// Compact version
+<GrowthChart compact />
+```
+
+---
+
+## Population Chart Components
+
+**Location:** `source/src/components/population-charts.tsx`
+
+Four specialized chart components for demographic and temporal analysis. All consume data from `getBaseline()` and wrap themselves in shadcn/ui `Card` components.
+
+### AccountTypePie
+
+Donut chart showing the percentage split between **Users** and **Organizations**.
+
+#### Data Requirements
+
+```typescript
+data.population.user_pct: number  // e.g., 91
+data.population.org_pct: number   // e.g., 9
+```
+
+#### Visual Specifications
+
+- **Chart type:** Donut (Pie with innerRadius)
+- **Colors:**
+  - Users: `hsl(212, 72%, 58%)` (blue)
+  - Organizations: `hsl(280, 55%, 60%)` (purple)
+- **Legend:** Manual, positioned below chart with color indicators
+
+---
+
+### CreationYearChart
+
+Bar chart displaying account creation counts by year.
+
+#### Data Requirements
+
+```typescript
+data.temporal.creation_by_year: {
+  [year: string]: number  // e.g., { "2012": 5234, "2013": 8192, ... }
+}
+```
+
+#### Visual Specifications
+
+- **Chart type:** Bar chart
+- **X-axis:** Years (interval=1, all labels shown)
+- **Y-axis:** Account count
+- **Bar color:** `hsl(212, 72%, 58%)` (primary blue)
+- **Bar radius:** `[2, 2, 0, 0]` (rounded top corners)
+
+---
+
+### DormancyChart
+
+Horizontal progress bars showing account dormancy breakdown (activity recency).
+
+#### Data Requirements
+
+```typescript
+data.temporal.dormancy: {
+  active_1yr: { count: number, pct: number },
+  dormant_1_2yr: { count: number, pct: number },
+  dormant_2_3yr: { count: number, pct: number },
+  dormant_3yr_plus: { count: number, pct: number }
+}
+```
+
+#### Visual Specifications
+
+- **Layout:** Stacked list of labeled progress bars
+- **Colors:**
+  - Active (&lt;1yr): Green `hsl(140, 60%, 48%)`
+  - 1-2 years: Blue `hsl(212, 72%, 58%)`
+  - 2-3 years: Orange `hsl(38, 85%, 52%)`
+  - 3+ years: Purple `hsl(280, 55%, 60%)`
+- **Animation:** 700ms width transition on render
+
+---
+
+### ReposDistribution
+
+Combined stats card and progress bars showing repository ownership patterns.
+
+#### Data Requirements
+
+```typescript
+data.population.repos: {
+  mean: number,        // Average repos per account
+  median: number,      // Median repos
+  zero_pct: number,    // % with 0 repos
+  with_repos_pct: number, // % with 1+ repos
+  p75: number,         // 75th percentile
+  p90: number,         // 90th percentile
+  p95: number,         // 95th percentile
+  p99: number          // 99th percentile
+}
+```
+
+#### Layout
+
+1. **Top:** 2-column grid with mean and median
+2. **Middle:** Progress bars for 0 repos vs 1+ repos
+3. **Bottom:** 4-column grid with percentile values (P75, P90, P95, P99)
+
+---
+
+## Common Features
+
+### Color Palette
+
+All chart components use a consistent theme:
+
+```typescript
+const COLORS = {
+  primary: "hsl(212, 72%, 58%)",      // Blue
+  green: "hsl(140, 60%, 48%)",        // Success/Active
+  purple: "hsl(280, 55%, 60%)",       // Organizations
+  orange: "hsl(38, 85%, 52%)",        // Warning
+  border: "hsl(220, 13%, 18%)",       // Grid lines
+  textMuted: "hsl(215, 18%, 68%)"     // Axis labels
+}
+```
+
+### Tooltip Pattern
+
+Custom `ChartTooltipContent` component used across bar/line charts:
+
+```tsx
+<div className="rounded-md border border-border bg-card px-3 py-2 text-xs shadow-lg">
+  <p className="font-medium text-foreground mb-1">{label}</p>
+  {payload.map((p, i) => (
+    <p key={i} className="text-muted-foreground">
+      {p.name}: <span className="font-mono text-foreground">{p.value.toLocaleString()}</span>
+    </p>
+  ))}
+</div>
+```
+
+### Responsive Behavior
+
+- All charts use `<ResponsiveContainer width="100%" height="100%">` for fluid sizing
+- Parent containers define explicit heights (e.g., `h-64`, `h-52`)
+- Font sizes reduce in compact mode for better mobile readability
+
+---
+
+## Usage Examples
+
+```tsx
+import { GrowthChart } from "@/components/growth-chart";
+import {
+  AccountTypePie,
+  CreationYearChart,
+  DormancyChart,
+  ReposDistribution
+} from "@/components/population-charts";
+
+export default function DashboardPage() {
+  return (
+    <div className="space-y-6">
+      {/* Hero chart */}
+      <GrowthChart />
+
+      {/* Demographics grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <AccountTypePie />
+        <CreationYearChart />
+        <DormancyChart />
+        <ReposDistribution />
+      </div>
+    </div>
+  );
+}
+```
+
+---
+
+## Performance Considerations
+
+- **Client-side only:** All components require `"use client"` directive
+- **Data memoization:** `getHistory()` and `getBaseline()` should cache results
+- **Chart library:** Recharts is ~45KB gzipped, loaded on initial chart render
+- **Animation:** Use `transition-all duration-700` for smooth initial reveals

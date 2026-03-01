@@ -1,0 +1,173 @@
+---
+title: Introduction
+description: Welcome to the GitHub User Estimation project - a rigorous statistical analysis to determine how many real GitHub users actually exist
+icon: chart-line
+---
+
+<Note>
+**Research Dashboard**: This project uses stratified random sampling across GitHub's full numeric ID space to estimate the true population of valid GitHub users with a 95% confidence interval.
+</Note>
+
+## What is GitHub User Estimation?
+
+GitHub assigns **sequential numeric IDs** to every user and organization account. As of February 2026, the maximum observed ID (frontier) exceeds **262 million**. However, not all IDs represent valid accounts - many have been deleted, suspended, or were never assigned.
+
+This project answers a fundamental question:
+
+<Card title="The Question" icon="circle-question" iconType="duotone">
+  **How many real GitHub users actually exist?**
+  
+  Using advanced statistical sampling techniques, we provide a rigorous, data-driven answer with quantifiable confidence intervals.
+</Card>
+
+## Our Estimate
+
+<CardGroup cols={2}>
+  <Card title="~214.1M Valid Users" icon="users" color="#639BE6">
+    Our point estimate for total valid GitHub accounts (users + organizations)
+  </Card>
+  <Card title="95% Confidence Interval" icon="chart-simple" color="#34D399">
+    [212.5M - 215.7M] with bootstrap validation
+  </Card>
+  <Card title="81.8% Validity Rate" icon="check-circle" color="#FBBF24">
+    Overall proportion of valid accounts across all ID ranges
+  </Card>
+  <Card title="262.2M Frontier ID" icon="rocket" color="#A78BFA">
+    Maximum observed ID as of February 2026
+  </Card>
+</CardGroup>
+
+## Key Statistics
+
+<AccordionGroup>
+  <Accordion title="Sample Size & Methodology" icon="microscope">
+    - **16,000 random samples** collected via proportional stratified sampling
+    - **7 ID strata** spanning the entire GitHub ID space (1 to 262M+)
+    - **8,000 ground truth IDs** for validation and unbiasedness verification
+    - **1,000 bootstrap iterations** for confidence interval calculation
+    - **24,000 total API calls** (sample pool + ground truth)
+  </Accordion>
+
+  <Accordion title="Population Demographics" icon="users">
+    - **205.2M individual users** (95.8% of valid accounts)
+    - **9.0M organizations** (4.2% of valid accounts)
+    - **65% of accounts** have zero public repositories
+    - **91.9% of users** have zero followers
+    - **40% active** in the past year, 33% dormant 3+ years
+  </Accordion>
+
+  <Accordion title="Statistical Rigor" icon="square-root-variable">
+    - **Unbiased estimator** - mathematically proven via ground truth comparison
+    - **805K bootstrap standard error** (~0.38% relative to point estimate)
+    - **1.5% relative CI width** - highly precise estimate
+    - **Analytical variance** closely matches bootstrap SE (791K vs 805K)
+    - **Partition analysis** validates consistency across 1K-16K sample sizes
+  </Accordion>
+
+  <Accordion title="Real-Time Updates" icon="clock">
+    - **Automated daily updates** via GitHub Actions workflow
+    - **Binary search algorithm** tracks the frontier ID efficiently
+    - **Rate-limit aware** - handles 5,000 requests/hour with GitHub token
+    - **8-minute runtime cap** with automatic best-found fallback
+    - **Historical tracking** maintains time series of frontier and estimates
+  </Accordion>
+</AccordionGroup>
+
+## Why This Matters
+
+<CardGroup cols={3}>
+  <Card title="Platform Scale" icon="globe">
+    Understanding GitHub's true user base reveals the scale of the world's largest code hosting platform
+  </Card>
+  <Card title="Growth Analysis" icon="chart-line">
+    Tracking frontier growth over time provides insights into developer ecosystem expansion
+  </Card>
+  <Card title="Statistical Validity" icon="check-double">
+    Demonstrates rigorous sampling methodology applicable to any sequential ID system
+  </Card>
+  <Card title="Account Churn" icon="user-minus">
+    Reveals that ~18% of all IDs are invalid, showing significant account deletion/suspension
+  </Card>
+  <Card title="Demographics" icon="chart-pie">
+    Provides unprecedented visibility into GitHub user behavior, activity, and engagement
+  </Card>
+  <Card title="Open Science" icon="flask">
+    Full transparency with open-source code, reproducible methodology, and complete data
+  </Card>
+</CardGroup>
+
+## Quick Navigation
+
+<CardGroup cols={2}>
+  <Card title="How It Works" icon="gears" href="/how-it-works">
+    Understand the stratified sampling approach, binary search frontier tracking, and bootstrap confidence intervals
+  </Card>
+  <Card title="Methodology" icon="microscope" href="/methodology/overview">
+    Dive into the mathematical framework, strata definitions, and statistical properties
+  </Card>
+  <Card title="Statistical Validation" icon="chart-bar" href="/features/statistical-validation">
+    Explore interactive charts, per-stratum breakdowns, and validation figures
+  </Card>
+  <Card title="Realtime Monitor" icon="bolt" href="/features/realtime-monitor">
+    Watch the GitHub ID frontier advance live with real-time API probing
+  </Card>
+</CardGroup>
+
+## Project Highlights
+
+<Tip>
+**Daily Automated Updates**: This project runs automatically every 3 hours via GitHub Actions, tracking frontier growth and recomputing population estimates in real-time.
+</Tip>
+
+### Technical Stack
+
+- **Next.js 14** with App Router and React Server Components
+- **TypeScript** for type-safe data handling
+- **Recharts** for interactive statistical visualizations
+- **Tailwind CSS** with custom design system
+- **GitHub API** for live user/org data fetching
+- **KaTeX** for mathematical equation rendering
+
+### Data Collection
+
+The sampling process involved:
+
+1. **Frontier Discovery**: Binary search algorithm to find maximum valid ID
+2. **Stratified Sampling**: 7 strata with proportional allocation (total 16K samples)
+3. **API Validation**: Each sampled ID checked via GitHub REST API
+4. **Ground Truth**: 8 dense ranges (1K IDs each) for unbiasedness verification
+5. **Bootstrap Resampling**: 1,000 iterations within each stratum for CI calculation
+
+<Info>
+All data collection respects GitHub's API rate limits (5,000 requests/hour with authentication) and terms of service. No private data is accessed.
+</Info>
+
+## Contributing
+
+This is an open-source research project. Contributions are welcome!
+
+- **GitHub Repository**: [github.com/yourusername/github-user-estimation](#)
+- **Issues & Discussions**: Share feedback, suggest improvements
+- **Data Updates**: Frontier data is automatically updated daily
+- **Methodology Refinements**: Help improve the statistical approach
+
+<Warning>
+This project provides statistical estimates based on sampling. While rigorous, it cannot achieve 100% accuracy due to the inherent variability in random sampling and the dynamic nature of GitHub's user base.
+</Warning>
+
+## Learn More
+
+<CardGroup cols={2}>
+  <Card title="Dashboard" icon="chart-line" href="/features/dashboard">
+    View the main dashboard with key metrics, trends, and population projections
+  </Card>
+  <Card title="API Reference" icon="code" href="/technical/api-endpoints">
+    Explore the probe API endpoint used for real-time frontier tracking
+  </Card>
+</CardGroup>
+
+---
+
+<Note>
+**Last Updated**: February 17, 2026 | **Frontier ID**: 262,206,000 | **Estimate**: ~214.1M valid users
+</Note>

@@ -1,0 +1,315 @@
+---
+title: 'Statistics Components'
+description: 'Summary cards and tables for displaying population metrics'
+---
+
+## Overview
+
+Statistics components present key metrics and stratified sampling data. These components combine data formatting utilities with interactive UI elements.
+
+---
+
+## StatsCards
+
+**Location:** `source/src/components/stats-cards.tsx`
+
+Grid of animated statistic cards showing the four primary metrics of the GitHub user estimation study.
+
+### Data Dependencies
+
+Consumes both baseline and historical data:
+
+```typescript
+import { getBaseline, getLatestHistory, formatNumber, formatNumberFull, formatDateEST } from "@/lib/data";
+
+const data = getBaseline();    // Stratified sampling results
+const latest = getLatestHistory(); // Most recent frontier measurement
+```
+
+### Component Architecture
+
+#### StatCard (Internal)
+
+Reusable card component with spotlight hover effect.
+
+**Props:**
+
+<ParamField path="label" type="string" required>
+  Uppercase descriptive label (e.g., "VALID USERS")
+</ParamField>
+
+<ParamField path="value" type="string" required>
+  Main metric value (formatted)
+</ParamField>
+
+<ParamField path="subtext" type="string">
+  Secondary explanation text (e.g., confidence interval)
+</ParamField>
+
+<ParamField path="icon" type="React.ReactNode" required>
+  SVG icon element
+</ParamField>
+
+<ParamField path="valueColor" type="string" default="rgba(255,255,255,0.92)">
+  Custom color for the main value
+</ParamField>
+
+<ParamField path="stagger" type="number" default="1">
+  Animation delay multiplier (1-4 for sequential reveals)
+</ParamField>
+
+<ParamField path="primary" type="boolean" default="false">
+  Highlights card with enhanced border styling
+</ParamField>
+
+#### Hover Effect
+
+Implements a "spotlight" effect that tracks mouse position:
+
+```typescript
+const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const rect = ref.current?.getBoundingClientRect();
+  if (!rect) return;
+  ref.current?.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+  ref.current?.style.setProperty("--my", `${e.clientY - rect.top}px`);
+};
+```
+
+CSS variables `--mx` and `--my` can be used with `radial-gradient` for interactive lighting effects.
+
+---
+
+### Four Cards Rendered
+
+#### 1. Valid Users (Primary)
+
+```tsx
+<StatCard
+  label="Valid Users"
+  value={`~${formatNumber(latest.estimated_total)}`}
+  subtext={`95% CI: [${formatNumber(data.estimate.ci_lower)} – ${formatNumber(data.estimate.ci_upper)}]`}
+  valueColor="rgba(52,211,153,0.9)"  // Green
+  primary
+  icon={<UserIcon />}
+/>
+```
+
+**Data used:**
+- `latest.estimated_total`: Current population estimate
+- `data.estimate.ci_lower`: Lower bound of 95% confidence interval
+- `data.estimate.ci_upper`: Upper bound of 95% confidence interval
+
+---
+
+#### 2. Validity Rate
+
+```tsx
+<StatCard
+  label="Validity Rate"
+  value={`${(data.estimate.validity_rate * 100).toFixed(1)}%`}
+  subtext={`${formatNumberFull(data.invalid_analysis.valid)} of ${formatNumberFull(data.invalid_analysis.total_sampled)} sampled`}
+  valueColor="rgba(99,155,230,0.9)"  // Blue
+  icon={<CheckIcon />}
+/>
+```
+
+**Data used:**
+- `data.estimate.validity_rate`: Overall proportion of valid accounts (0–1)
+- `data.invalid_analysis.valid`: Count of valid accounts in sample
+- `data.invalid_analysis.total_sampled`: Total sample size
+
+---
+
+#### 3. User / Org Split
+
+```tsx
+<StatCard
+  label="User / Org Split"
+  value={`${data.population.user_pct}%`}
+  subtext={`${data.population.org_pct}% organizations`}
+  valueColor="rgba(167,139,250,0.9)"  // Purple
+  icon={<GroupIcon />}
+/>
+```
+
+**Data used:**
+- `data.population.user_pct`: Percentage of accounts that are users
+- `data.population.org_pct`: Percentage of accounts that are organizations
+
+---
+
+#### 4. Frontier ID
+
+```tsx
+<StatCard
+  label="Frontier ID"
+  value={formatNumber(latest.frontier_id)}
+  subtext={`As of ${formatDateEST(latest.date)}`}
+  valueColor="rgba(251,191,36,0.88)"  // Amber
+  icon={<TrendIcon />}
+/>
+```
+
+**Data used:**
+- `latest.frontier_id`: Current highest observed GitHub ID
+- `latest.date`: Timestamp of last update
+
+---
+
+### Grid Layout
+
+Responsive grid that adapts to screen size:
+
+```tsx
+<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+  {/* 4 StatCards */}
+</div>
+```
+
+- **Mobile:** 1 column
+- **Tablet:** 2 columns
+- **Desktop:** 4 columns
+
+---
+
+## StratumTable
+
+**Location:** `source/src/components/stratum-table.tsx`
+
+Server-side table component displaying stratified sampling methodology breakdown.
+
+### Data Requirements
+
+Consumes baseline data strata:
+
+```typescript
+import { getBaseline, formatNumberFull } from "@/lib/data";
+
+const data = getBaseline();
+const strata = data.strata;  // Object with keys F1, F2, F3, ..., F7
+```
+
+### Column Structure
+
+| Column | Data Key | Format | Description |
+|--------|----------|--------|-------------|
+| **Stratum** | Key (e.g., "F3") | Plain | Stratum identifier |
+| **ID Range** | `s.label` | Plain | Human-readable range (e.g., "50M–100M") |
+| **Size (M_h)** | `s.size` | Number | Total IDs in stratum |
+| **Sampled (n_h)** | `s.n` | Number | Sample size |
+| **Valid (k_h)** | `s.k` | Number | Valid accounts in sample |
+| **p̂_h** | `s.p_hat` | Percentage | Validity rate (2 decimals) |
+| **Contribution** | `s.contribution` | Number | Estimated valid accounts in stratum |
+
+### Stratum Data Structure
+
+Each stratum object contains:
+
+```typescript
+interface Stratum {
+  label: string;         // e.g., "50M–100M"
+  size: number;          // Total IDs in range
+  n: number;             // Sample size
+  k: number;             // Valid count in sample
+  p_hat: number;         // Validity rate (0–1)
+  contribution: number;  // Estimated valid accounts
+}
+```
+
+### Total Row
+
+The table includes a summary row showing totals:
+
+```tsx
+<TableRow className="bg-secondary/30 font-semibold hover:bg-secondary/40">
+  <TableCell colSpan={2}>Total</TableCell>
+  <TableCell>{formatNumberFull(data.frontier_m)}</TableCell>
+  <TableCell>{formatNumberFull(data.methodology.sample_pool_calls)}</TableCell>
+  <TableCell>{formatNumberFull(data.population.total_valid)}</TableCell>
+  <TableCell>{(data.estimate.validity_rate * 100).toFixed(2)}%</TableCell>
+  <TableCell className="text-green-400">{formatNumberFull(data.estimate.point)}</TableCell>
+</TableRow>
+```
+
+**Total row data:**
+- `data.frontier_m`: Total ID space size
+- `data.methodology.sample_pool_calls`: Total API calls made
+- `data.population.total_valid`: Total valid accounts found
+- `data.estimate.validity_rate`: Overall validity rate
+- `data.estimate.point`: Final population estimate (highlighted in green)
+
+---
+
+### Styling Features
+
+- **Header:** Semi-transparent secondary background
+- **Rows:** Hover effect with `hover:bg-secondary/30`
+- **Stratum ID:** Blue primary color, monospaced font
+- **Numbers:** Right-aligned, tabular numerals for vertical alignment
+- **Total row:** Bold text, darker background, green accent on final estimate
+
+---
+
+### Usage Example
+
+```tsx
+import { StatsCards } from "@/components/stats-cards";
+import { StratumTable } from "@/components/stratum-table";
+
+export default function MethodologyPage() {
+  return (
+    <div className="space-y-8">
+      {/* Summary metrics */}
+      <StatsCards />
+
+      {/* Detailed breakdown */}
+      <section>
+        <h2 className="text-xl font-bold mb-4">Stratified Sampling Results</h2>
+        <StratumTable />
+      </section>
+    </div>
+  );
+}
+```
+
+---
+
+## Formatting Utilities
+
+Both components rely on shared formatting functions from `@/lib/data`:
+
+### formatNumber(n: number)
+
+Abbreviates large numbers:
+
+```typescript
+262206000 → "262.2M"
+7725041   → "7.7M"
+1234      → "1.2K"
+```
+
+### formatNumberFull(n: number)
+
+Adds thousand separators without abbreviation:
+
+```typescript
+262206000 → "262,206,000"
+7725041   → "7,725,041"
+```
+
+### formatDateEST(dateStr: string)
+
+Formats date strings to EST timezone:
+
+```typescript
+"2025-01-20" → "Jan 20, 2025 EST"
+```
+
+---
+
+## Accessibility
+
+- **Semantic HTML:** Uses `<table>` with proper `<thead>` / `<tbody>` structure
+- **Tabular data:** `tabular-nums` font feature for aligned numerals
+- **Color contrast:** All text meets WCAG AA standards against dark backgrounds
+- **Keyboard navigation:** Table rows are focusable and keyboard-accessible

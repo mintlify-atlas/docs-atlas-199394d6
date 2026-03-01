@@ -1,0 +1,386 @@
+---
+title: Deployment
+description: Deploy the GitHub User Estimation web application to production
+---
+
+This guide covers deploying the Next.js application to production hosting platforms.
+
+## Build Process
+
+The application is built as a static Next.js site optimized for production.
+
+### Creating a Production Build
+
+<Steps>
+  <Step title="Install dependencies">
+    Ensure all dependencies are installed:
+    
+    ```bash
+    npm ci
+    ```
+    
+    <Note>
+      Use `npm ci` (clean install) in CI/CD environments for reproducible builds.
+    </Note>
+  </Step>
+
+  <Step title="Run the build">
+    Build the optimized production bundle:
+    
+    ```bash
+    npm run build
+    ```
+    
+    This compiles TypeScript, bundles JavaScript, optimizes CSS, and generates static pages.
+  </Step>
+
+  <Step title="Verify the build">
+    Test the production build locally:
+    
+    ```bash
+    npm start
+    ```
+    
+    Visit `http://localhost:3000` to verify all pages render correctly.
+  </Step>
+</Steps>
+
+### Build Output
+
+Next.js generates the following:
+
+- **`.next/`** - Compiled application bundle
+- **`.next/static/`** - Static assets (JS, CSS, images)
+- **`.next/server/`** - Server-side rendering components
+
+The application uses Next.js App Router with static data imports, so most pages are pre-rendered at build time.
+
+## Deployment Platforms
+
+The application can be deployed to any platform that supports Next.js:
+
+### Vercel (Recommended)
+
+Vercel is the creators of Next.js and provides zero-config deployment.
+
+<Steps>
+  <Step title="Connect repository">
+    1. Sign in to [Vercel](https://vercel.com)
+    2. Click **"Add New Project"**
+    3. Import your GitHub repository
+  </Step>
+
+  <Step title="Configure build settings">
+    Vercel auto-detects Next.js projects. Verify settings:
+    
+    - **Framework**: Next.js
+    - **Build Command**: `npm run build`
+    - **Output Directory**: `.next`
+    - **Install Command**: `npm ci`
+  </Step>
+
+  <Step title="Deploy">
+    Click **"Deploy"**. Vercel will:
+    
+    - Install dependencies
+    - Run the build
+    - Deploy to a production URL
+    - Provide a custom domain (e.g., `your-app.vercel.app`)
+  </Step>
+
+  <Step title="Set up continuous deployment">
+    Vercel automatically redeploys on every push to the main branch.
+    
+    <Note>
+      Data updates from GitHub Actions will trigger automatic redeployments when `history.json` changes.
+    </Note>
+  </Step>
+</Steps>
+
+### Netlify
+
+Netlify also provides seamless Next.js hosting.
+
+<Steps>
+  <Step title="Create new site">
+    1. Sign in to [Netlify](https://netlify.com)
+    2. Click **"Add new site"** → **"Import an existing project"**
+    3. Connect your GitHub repository
+  </Step>
+
+  <Step title="Configure build settings">
+    Set the following:
+    
+    - **Build command**: `npm run build`
+    - **Publish directory**: `.next`
+    - **Functions directory**: (leave empty)
+  </Step>
+
+  <Step title="Deploy">
+    Click **"Deploy site"**. Netlify will build and publish your app.
+  </Step>
+</Steps>
+
+### Static Hosting (GitHub Pages, Cloudflare Pages)
+
+For static export (without server-side features):
+
+<Steps>
+  <Step title="Configure static export">
+    Update `next.config.mjs`:
+    
+    ```javascript
+    /** @type {import('next').NextConfig} */
+    const nextConfig = {
+      output: 'export',
+      images: {
+        unoptimized: true,
+      },
+    };
+    
+    export default nextConfig;
+    ```
+  </Step>
+
+  <Step title="Build static files">
+    ```bash
+    npm run build
+    ```
+    
+    Static files are generated in the `out/` directory.
+  </Step>
+
+  <Step title="Deploy to hosting">
+    Upload the `out/` directory to your static host:
+    
+    - **GitHub Pages**: Use `gh-pages` branch or `/docs` folder
+    - **Cloudflare Pages**: Connect repo and set `out` as publish directory
+    - **AWS S3**: Sync `out/` to an S3 bucket
+  </Step>
+</Steps>
+
+<Warning>
+  Static export disables server-side API routes. The `/api/probe` endpoint will not work.
+</Warning>
+
+## Environment Variables
+
+The application doesn't require environment variables for deployment, but you may need them for custom configurations:
+
+### Optional Variables
+
+- **`NODE_ENV`** - Automatically set to `production` during build
+- **`NEXT_PUBLIC_*`** - Prefix for client-side environment variables
+
+### Setting Environment Variables
+
+**Vercel:**
+1. Go to **Project Settings** → **Environment Variables**
+2. Add variables for Production, Preview, and Development
+
+**Netlify:**
+1. Go to **Site settings** → **Environment variables**
+2. Add key-value pairs
+
+**GitHub Actions:**
+```yaml
+env:
+  NODE_ENV: production
+  NEXT_PUBLIC_API_URL: https://api.example.com
+```
+
+## Continuous Deployment Workflow
+
+The complete deployment workflow with data updates:
+
+```mermaid
+graph TD
+    A[GitHub Actions: Update Frontier] -->|Every 3 hours| B[Run update-frontier.ts]
+    B --> C[Update history.json]
+    C --> D[Commit & Push]
+    D --> E[Trigger Vercel/Netlify]
+    E --> F[Build & Deploy]
+    F --> G[Live Site Updated]
+```
+
+<Steps>
+  <Step title="Data update triggers">
+    GitHub Actions runs `update-frontier.ts` every 3 hours
+  </Step>
+
+  <Step title="Commit history.json">
+    The workflow commits updated data to the repository
+  </Step>
+
+  <Step title="Deployment platform detects change">
+    Vercel/Netlify webhooks detect the new commit
+  </Step>
+
+  <Step title="Automatic rebuild">
+    The platform rebuilds and redeploys the site with fresh data
+  </Step>
+
+  <Step title="Live site updates">
+    Users see the latest estimates within minutes
+  </Step>
+</Steps>
+
+## Custom Domain Setup
+
+### Vercel
+
+<Steps>
+  <Step title="Add domain">
+    Go to **Project Settings** → **Domains** → **Add Domain**
+  </Step>
+
+  <Step title="Configure DNS">
+    Update your DNS records:
+    
+    - **A Record**: `76.76.21.21`
+    - **CNAME**: `cname.vercel-dns.com`
+  </Step>
+
+  <Step title="Wait for propagation">
+    DNS changes take 24-48 hours. Vercel auto-provisions SSL certificates.
+  </Step>
+</Steps>
+
+### Netlify
+
+<Steps>
+  <Step title="Add custom domain">
+    Go to **Site settings** → **Domain management** → **Add custom domain**
+  </Step>
+
+  <Step title="Update DNS">
+    Point your domain to Netlify:
+    
+    - **CNAME**: `<your-site>.netlify.app`
+  </Step>
+
+  <Step title="Enable HTTPS">
+    Netlify automatically provisions Let's Encrypt SSL certificates.
+  </Step>
+</Steps>
+
+## Performance Optimization
+
+The application is pre-configured for optimal performance:
+
+### Built-in Optimizations
+
+- **Static page generation** - Most pages are pre-rendered at build time
+- **Image optimization** - Configured with `unoptimized: true` for static export
+- **Code splitting** - Automatic chunk splitting per route
+- **CSS optimization** - Tailwind CSS purges unused styles
+- **Font optimization** - Next.js font loading with `next/font`
+
+### Additional Optimizations
+
+1. **Enable compression** - Gzip/Brotli compression (automatic on Vercel/Netlify)
+2. **CDN caching** - Static assets cached at edge locations
+3. **Asset fingerprinting** - Cache-busting via content hashes
+
+## Monitoring Deployments
+
+### Vercel Dashboard
+
+- View deployment history
+- Check build logs
+- Monitor performance analytics
+- Set up deployment notifications
+
+### Netlify Dashboard
+
+- Review deploy logs
+- Track build minutes
+- Configure deploy notifications
+- Enable deploy previews for pull requests
+
+### GitHub Actions
+
+- Monitor workflow runs under **Actions** tab
+- Check for failed frontier updates
+- Review commit history for data changes
+
+## Rollback Procedures
+
+If a deployment introduces issues:
+
+### Vercel Rollback
+
+<Steps>
+  <Step title="Access deployments">
+    Go to **Deployments** tab in project dashboard
+  </Step>
+
+  <Step title="Select previous deployment">
+    Click on the last known good deployment
+  </Step>
+
+  <Step title="Promote to production">
+    Click **"Promote to Production"**
+  </Step>
+</Steps>
+
+### Netlify Rollback
+
+<Steps>
+  <Step title="View deploys">
+    Go to **Deploys** in site dashboard
+  </Step>
+
+  <Step title="Publish old deploy">
+    Click **"Publish deploy"** on a previous version
+  </Step>
+</Steps>
+
+### Manual Rollback
+
+Revert code changes via Git:
+
+```bash
+git revert <commit-hash>
+git push origin main
+```
+
+The platform will automatically redeploy the reverted code.
+
+## Troubleshooting
+
+### Build Failures
+
+**TypeScript errors:**
+```bash
+npm run build
+```
+Fix all type errors before deploying.
+
+**Missing dependencies:**
+```bash
+rm -rf node_modules package-lock.json
+npm install
+npm run build
+```
+
+### Runtime Errors
+
+**Data file not found:**
+Ensure `src/data/baseline.json` and `src/data/history.json` exist in the repository.
+
+**API route 404:**
+Check that `src/app/api/probe/route.ts` exists and is properly exported.
+
+### Performance Issues
+
+**Slow page loads:**
+- Check bundle size with `npm run build`
+- Review Lighthouse scores in Chrome DevTools
+- Enable CDN caching
+
+## Next Steps
+
+- Review [Data Updates](/development/data-updates) to understand the automated update workflow
+- Check [Local Setup](/development/setup) for development environment configuration
+- Explore [API Endpoints](/technical/api-endpoints) for programmatic data access

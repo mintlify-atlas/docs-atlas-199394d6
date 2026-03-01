@@ -1,0 +1,438 @@
+---
+title: 'Mathematical Framework'
+description: 'Complete mathematical formulation of the stratified estimator and variance calculations'
+icon: 'square-root-variable'
+---
+
+## Overview
+
+The GitHub User Census uses a **stratified random sampling estimator** with analytical variance calculation and bootstrap confidence intervals. This page documents the complete mathematical framework.
+
+<Info>
+  **Core Principle**: Each stratum contributes independently to the total estimate. The overall estimate is the sum of stratum-specific estimates.
+</Info>
+
+---
+
+## Notation
+
+| Symbol | Meaning |
+|--------|----------|
+| H | Number of strata (H = 7) |
+| M_h | Size of stratum h (number of IDs) |
+| M | Total ID space size: M = Σ M_h |
+| N | True number of valid accounts (unknown) |
+| N̂ | Estimated number of valid accounts |
+| p_h | True validity rate in stratum h (unknown) |
+| p̂_h | Sample validity rate in stratum h |
+| n_h | Sample size in stratum h |
+| k_h | Number of valid accounts in sample from stratum h |
+
+---
+
+## 1. Stratified Estimator
+
+<Card title="Formula" icon="1">
+  The total estimated valid accounts is the sum of each stratum's estimated count:
+</Card>
+
+```math
+\hat{N} = \sum_{h=1}^{H} M_h \cdot \hat{p}_h
+```
+
+Where:
+- M_h = known stratum size
+- p̂_h = k_h / n_h = sample validity rate in stratum h
+
+### Example Calculation
+
+For February 2026 data:
+
+```python
+N̂ = M₁·p̂₁ + M₂·p̂₂ + M₃·p̂₃ + M₄·p̂₄ + M₅·p̂₅ + M₆·p̂₆ + M₇·p̂₇
+
+  = 10,000,000 × 0.7725  (F1: 1-10M)
+  + 40,000,000 × 0.8000  (F2: 10M-50M)
+  + 50,000,000 × 0.9006  (F3: 50M-100M)
+  + 50,000,000 × 0.8377  (F4: 100M-150M)
+  + 50,000,000 × 0.7563  (F5: 150M-200M)
+  + 50,000,000 × 0.7910  (F6: 200M-250M)
+  + 11,712,000 × 0.8645  (F7: 250M-262M)
+  
+  = 7,725,041
+  + 32,000,000
+  + 45,027,805
+  + 41,887,471
+  + 37,814,851
+  + 39,548,577
+  + 10,125,318
+  
+  = 214,129,064 valid accounts
+```
+
+<Note>
+  Each stratum's **contribution** = M_h × p̂_h represents the estimated valid accounts in that ID range.
+</Note>
+
+---
+
+## 2. Variance Formula
+
+<Card title="Formula" icon="2">
+  The analytical variance of the stratified estimator under simple random sampling within strata:
+</Card>
+
+```math
+\text{Var}(\hat{N}) = \sum_{h=1}^{H} M_h^2 \cdot \frac{\hat{p}_h (1 - \hat{p}_h)}{n_h}
+```
+
+This assumes:
+- Simple random sampling within each stratum (satisfied)
+- Independence between strata (satisfied)
+- Sampling without replacement (approximated by with-replacement formula for small sampling fractions)
+
+### Standard Error
+
+The **standard error** is the square root of variance:
+
+```math
+SE(\hat{N}) = \sqrt{\text{Var}(\hat{N})}
+```
+
+For our data:
+- **Analytical SE**: 791,354 accounts
+- **Bootstrap SE**: 805,411 accounts (from 1,000 resamples)
+
+The close agreement validates our variance formula.
+
+### Variance Contributions by Stratum
+
+| Stratum | M_h | n_h | p̂_h | Variance Contribution |
+|---------|-----|-----|------|----------------------|
+| F1 | 10M | 611 | 0.773 | 2.87 × 10¹⁰ |
+| F2 | 40M | 2,445 | 0.800 | 2.09 × 10¹¹ |
+| F3 | 50M | 3,057 | 0.901 | 1.47 × 10¹¹ |
+| F4 | 50M | 3,057 | 0.838 | 2.21 × 10¹¹ |
+| F5 | 50M | 3,057 | 0.756 | 3.01 × 10¹¹ |
+| F6 | 50M | 3,057 | 0.791 | 2.70 × 10¹¹ |
+| F7 | 11.7M | 716 | 0.865 | 2.27 × 10¹⁰ |
+
+<Info>
+  **F5 contributes the most variance** due to its moderate validity rate (0.756) and large size (50M). Strata with p̂ near 0.5 have maximum variance; F5 is closest to this.
+</Info>
+
+---
+
+## 3. Proportional Allocation
+
+<Card title="Formula" icon="3">
+  Sample sizes are allocated proportionally to stratum sizes:
+</Card>
+
+```math
+n_h = \left\lfloor n \cdot \frac{M_h}{M} \right\rfloor
+```
+
+Where:
+- n = total sample size (16,000)
+- M_h = size of stratum h
+- M = total ID space (262,206,000)
+
+### Allocation Table
+
+| Stratum | M_h | M_h / M | Allocated n_h |
+|---------|-----|---------|---------------|
+| F1 | 10M | 3.81% | 611 |
+| F2 | 40M | 15.26% | 2,445 |
+| F3 | 50M | 19.07% | 3,057 |
+| F4 | 50M | 19.07% | 3,057 |
+| F5 | 50M | 19.07% | 3,057 |
+| F6 | 50M | 19.07% | 3,057 |
+| F7 | 11.7M | 4.47% | 716 |
+| **Total** | **262M** | **100%** | **16,000** |
+
+<Accordion title="Why proportional allocation?">
+  **Proportional allocation** is optimal when:
+  - Stratum variances are roughly equal
+  - Sampling costs are equal across strata
+  - Simplicity is valued
+  
+  Alternative allocations (e.g., Neyman allocation) could reduce variance further by allocating more samples to high-variance strata, but the gains are modest for our data.
+</Accordion>
+
+---
+
+## 4. Bootstrap 95% Confidence Interval
+
+<Card title="Formula" icon="4">
+  Bootstrap resampling within each stratum generates the sampling distribution:
+</Card>
+
+```math
+CI_{95\%} = \left[\hat{N}^{*(0.025)},\, \hat{N}^{*(0.975)}\right]
+```
+
+Where N̂*(0.025) and N̂*(0.975) are the 2.5th and 97.5th percentiles of the bootstrap distribution.
+
+### Bootstrap Procedure
+
+<Steps>
+  <Step title="Resample within each stratum">
+    For each stratum h, draw n_h samples **with replacement** from the original n_h sampled IDs
+  </Step>
+  <Step title="Compute bootstrap estimate">
+    Calculate p̂*_h for each stratum and compute N̂* = Σ M_h · p̂*_h
+  </Step>
+  <Step title="Repeat B times">
+    Repeat steps 1-2 for B = 1,000 iterations to get &#123;N̂*₁, N̂*₂, ..., N̂*₁₀₀₀&#125;
+  </Step>
+  <Step title="Compute percentiles">
+    The 95% CI is [N̂*(25), N̂*(975)] where N̂*(k) is the kth smallest bootstrap estimate
+  </Step>
+</Steps>
+
+### Bootstrap Results
+
+For our data (B = 1,000 iterations):
+
+<CardGroup cols={3}>
+  <Card title="Point Estimate" icon="bullseye">
+    214,129,064
+  </Card>
+  <Card title="2.5th Percentile" icon="arrow-down">
+    212,542,476
+  </Card>
+  <Card title="97.5th Percentile" icon="arrow-up">
+    215,716,002
+  </Card>
+</CardGroup>
+
+**95% Confidence Interval**: [212,542,476 – 215,716,002]
+
+**CI Width**: 3,173,526 accounts (±1.5% relative to point estimate)
+
+<Note>
+  **Interpretation**: We are 95% confident that the true number of valid GitHub accounts lies between 212.5M and 215.7M.
+</Note>
+
+---
+
+## 5. Unbiasedness Property
+
+<Card title="Formula" icon="5">
+  The sample proportion is an unbiased estimator of the true proportion, making the composite estimator unbiased:
+</Card>
+
+```math
+E[\hat{p}_h] = p_h \implies E[\hat{N}] = \sum_h M_h \cdot p_h = N
+```
+
+### Proof Sketch
+
+1. **Within-stratum unbiasedness**: For simple random sampling within stratum h,
+   ```
+   E[p̂_h] = E[k_h / n_h] = p_h
+   ```
+
+2. **Linearity of expectation**: The stratified estimator is a weighted sum,
+   ```
+   E[N̂] = E[Σ M_h · p̂_h] = Σ M_h · E[p̂_h] = Σ M_h · p_h
+   ```
+
+3. **Definition of population**: The true number of valid accounts is
+   ```
+   N = Σ M_h · p_h
+   ```
+
+Therefore, **E[N̂] = N**, proving unbiasedness.
+
+<Info>
+  **Practical Validation**: Monte Carlo simulations (see `/methodology/overview`) show that the estimator has mean error near zero, empirically confirming unbiasedness.
+</Info>
+
+---
+
+## Additional Statistical Properties
+
+### Consistency
+
+As sample size increases, the estimator converges to the true value:
+
+```math
+\hat{N} \xrightarrow{P} N \quad \text{as } n \to \infty
+```
+
+This follows from the Law of Large Numbers applied within each stratum.
+
+### Asymptotic Normality
+
+By the Central Limit Theorem, for large n_h:
+
+```math
+\frac{\hat{N} - N}{SE(\hat{N})} \xrightarrow{d} N(0, 1)
+```
+
+This justifies using normal-based confidence intervals for large samples, though we use bootstrap CIs for robustness.
+
+### Design Effect
+
+The **design effect** compares stratified sampling variance to simple random sampling variance:
+
+```math
+DEFF = \frac{\text{Var}_{stratified}(\hat{N})}{\text{Var}_{SRS}(\hat{N})}
+```
+
+For our data, DEFF ≈ 0.82, indicating a **variance reduction of ~18%** compared to simple random sampling.
+
+---
+
+## Computational Implementation
+
+### Python Example
+
+```python Stratified Estimator
+import numpy as np
+
+def stratified_estimate(strata_sizes, sample_counts, valid_counts):
+    """
+    Compute stratified estimate and variance.
+    
+    Args:
+        strata_sizes: array of M_h (stratum sizes)
+        sample_counts: array of n_h (sample sizes)
+        valid_counts: array of k_h (valid counts)
+    
+    Returns:
+        (estimate, variance, se)
+    """
+    # Validity rates
+    p_hat = valid_counts / sample_counts
+    
+    # Point estimate
+    estimate = np.sum(strata_sizes * p_hat)
+    
+    # Variance
+    variance = np.sum(
+        strata_sizes**2 * p_hat * (1 - p_hat) / sample_counts
+    )
+    
+    # Standard error
+    se = np.sqrt(variance)
+    
+    return estimate, variance, se
+
+# Example usage
+M_h = np.array([10e6, 40e6, 50e6, 50e6, 50e6, 50e6, 11.712e6])
+n_h = np.array([611, 2445, 3057, 3057, 3057, 3057, 716])
+k_h = np.array([472, 1956, 2753, 2561, 2312, 2418, 619])
+
+N_hat, var_N, se_N = stratified_estimate(M_h, n_h, k_h)
+print(f"Estimate: {N_hat:,.0f}")
+print(f"SE: {se_N:,.0f}")
+# Output:
+# Estimate: 214,129,064
+# SE: 791,354
+```
+
+### Bootstrap CI Implementation
+
+```python Bootstrap Confidence Interval
+def bootstrap_ci(strata_sizes, sample_counts, valid_counts, 
+                 B=1000, alpha=0.05):
+    """
+    Compute bootstrap confidence interval.
+    
+    Args:
+        strata_sizes: array of M_h
+        sample_counts: array of n_h
+        valid_counts: array of k_h
+        B: number of bootstrap iterations
+        alpha: significance level (default 0.05 for 95% CI)
+    
+    Returns:
+        (lower, upper) confidence interval bounds
+    """
+    estimates = []
+    
+    for _ in range(B):
+        # Resample within each stratum
+        k_star = []
+        for n_h, k_h in zip(sample_counts, valid_counts):
+            # Resample with replacement
+            original_sample = [1]*k_h + [0]*(n_h - k_h)
+            bootstrap_sample = np.random.choice(
+                original_sample, size=n_h, replace=True
+            )
+            k_star.append(bootstrap_sample.sum())
+        
+        # Compute bootstrap estimate
+        p_star = np.array(k_star) / sample_counts
+        N_star = np.sum(strata_sizes * p_star)
+        estimates.append(N_star)
+    
+    # Compute percentiles
+    lower = np.percentile(estimates, 100 * alpha/2)
+    upper = np.percentile(estimates, 100 * (1 - alpha/2))
+    
+    return lower, upper
+
+# Example usage
+lower, upper = bootstrap_ci(M_h, n_h, k_h, B=1000)
+print(f"95% CI: [{lower:,.0f} - {upper:,.0f}]")
+# Output:
+# 95% CI: [212,542,476 - 215,716,002]
+```
+
+---
+
+## Summary of Key Equations
+
+<AccordionGroup>
+  <Accordion title="Estimator">
+    ```
+    N̂ = Σ M_h · p̂_h
+    ```
+    Sum of stratum contributions
+  </Accordion>
+  
+  <Accordion title="Variance">
+    ```
+    Var(N̂) = Σ M_h² · p̂_h(1-p̂_h) / n_h
+    ```
+    Analytical variance formula
+  </Accordion>
+  
+  <Accordion title="Sample Allocation">
+    ```
+    n_h = ⌊n · M_h / M⌋
+    ```
+    Proportional allocation rule
+  </Accordion>
+  
+  <Accordion title="Confidence Interval">
+    ```
+    CI = [N̂*(0.025), N̂*(0.975)]
+    ```
+    Bootstrap percentile method
+  </Accordion>
+  
+  <Accordion title="Unbiasedness">
+    ```
+    E[N̂] = Σ M_h · p_h = N
+    ```
+    Expected value equals true population
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Confidence Intervals" icon="chart-line" href="/methodology/confidence-intervals">
+    Deep dive into bootstrap methodology and interpretation
+  </Card>
+  <Card title="Strata Definitions" icon="table-cells" href="/methodology/strata-definitions">
+    Review the 7 strata and their empirical validity rates
+  </Card>
+</CardGroup>

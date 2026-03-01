@@ -1,0 +1,339 @@
+---
+title: Realtime Monitor
+description: Live GitHub frontier tracking using binary search to discover new accounts in real-time
+icon: broadcast-tower
+---
+
+The Realtime Monitor provides live tracking of GitHub's ID frontier - the highest valid user ID - and continuously recomputes the population estimate as new accounts are created.
+
+## Live Tracking Interface
+
+<CardGroup cols={2}>
+  <Card title="Current Frontier ID" icon="hashtag">
+    Displays the latest discovered GitHub ID with account details
+    
+    Shows username, account type (User/Organization), and creation timestamp in EST
+  </Card>
+  <Card title="Estimated Valid Users" icon="users">
+    Real-time population estimate with dynamic 95% confidence interval
+    
+    Updates every 30 seconds in live mode based on frontier position
+  </Card>
+</CardGroup>
+
+**Implementation**: `source/src/components/realtime-dashboard.tsx:366-443`
+
+### Control Panel
+
+Two operational modes:
+
+<Tabs>
+  <Tab title="Live Mode">
+    **Auto-refresh every 30 seconds**
+    
+    - Red pulsing indicator badge
+    - Automatic API scans at 30-second intervals
+    - Session persistence across page refreshes
+    - Live growth rate computation from consecutive scans
+    
+    ```typescript
+    useEffect(() => {
+      if (isLive) {
+        performScan();
+        intervalRef.current = setInterval(performScan, 30000);
+      } else {
+        if (intervalRef.current) clearInterval(intervalRef.current);
+      }
+      return () => {
+        if (intervalRef.current) clearInterval(intervalRef.current);
+      };
+    }, [isLive]);
+    ```
+  </Tab>
+  <Tab title="Manual Scan">
+    **On-demand single scan**
+    
+    - Run one scan without continuous polling
+    - Useful for checking frontier without sustained API usage
+    - Shows spinner animation during scan execution
+    - Updates all metrics upon completion
+  </Tab>
+</Tabs>
+
+## Binary Search Algorithm
+
+The frontier scan uses a three-phase algorithm to efficiently locate the boundary:
+
+<Steps>
+  <Step title="Exponential Scan">
+    **Phase 1: Coarse boundary detection**
+    
+    Probes IDs at exponentially increasing offsets (+1K, +2K, +4K, +8K, +16K, +32K) from the last known frontier until hitting a missing account.
+    
+    **Efficiency**: Locates boundary in ~6 API calls even if frontier advanced 50K+ IDs
+    
+    ```typescript
+    // Probe pattern from source/src/components/realtime-dashboard.tsx:680
+    let offset = 1000;
+    while (await idExists(lastKnown + offset)) {
+      offset *= 2;  // Double each iteration
+    }
+    // Now we know boundary is between lastKnown and (lastKnown + offset)
+    ```
+  </Step>
+  <Step title="Binary Search Refinement">
+    **Phase 2: Precise boundary location**
+    
+    Performs binary search between last valid and first invalid ID to narrow the frontier to ~200 ID precision in about 4 calls.
+    
+    **Algorithm**:
+    ```
+    low = lastValidId
+    high = firstInvalidId
+    while (high - low > 200):
+      mid = (low + high) / 2
+      if idExists(mid):
+        low = mid
+      else:
+        high = mid
+    ```
+  </Step>
+  <Step title="Fine Scan Forward">
+    **Phase 3: Maximum frontier advancement**
+    
+    Advances in +100 ID steps from refined position to push frontier as far forward as possible before recording.
+    
+    **Purpose**: Ensures we capture the absolute latest valid ID, not just "close enough"
+  </Step>
+</Steps>
+
+<Note>
+  Total API calls per scan: **10-15 requests** to locate frontier with precision, regardless of how far it advanced since last check.
+</Note>
+
+## Real-Time Metrics
+
+<CardGroup cols={4}>
+  <Card title="Growth Rate" icon="chart-line">
+    **IDs per hour**
+    
+    Computed from time elapsed between scans and ID difference. Badge indicates "live" (measured) vs "est." (historical baseline).
+  </Card>
+  <Card title="New Users/Hr" icon="user-plus">
+    **Valid accounts per hour**
+    
+    Growth rate × 81.82% validity rate = estimated real user creation rate
+  </Card>
+  <Card title="Daily Rate" icon="calendar">
+    **24-hour extrapolation**
+    
+    Hourly rate × 24 = projected new IDs per day
+  </Card>
+  <Card title="Scan Latency" icon="clock">
+    **API response time**
+    
+    Shows milliseconds to complete full scan, tracks total probes this session
+  </Card>
+</CardGroup>
+
+**Implementation**: `source/src/components/realtime-dashboard.tsx:447-508`
+
+### Growth Rate Computation
+
+<Tabs>
+  <Tab title="Initialization">
+    On page load, growth rate is seeded from historical data:
+    
+    ```typescript
+    // source/src/components/realtime-dashboard.tsx:58-83
+    function getBaselineGrowthRate(): number {
+      const h = getHistory();
+      if (h.length < 2) return 0;
+      
+      const rates: number[] = [];
+      for (let i = 1; i < h.length; i++) {
+        const dayDiff = (new Date(h[i].date) - new Date(h[i-1].date)) / (1000*60*60*24);
+        const idDiff = h[i].frontier_id - h[i-1].frontier_id;
+        if (dayDiff >= 1 && dayDiff <= 7 && idDiff > 0) {
+          rates.push(idDiff / dayDiff / 24);  // IDs per hour
+        }
+      }
+      
+      const recent = rates.slice(-7);  // Last 7 data points
+      return Math.round(avg(recent));
+    }
+    ```
+  </Tab>
+  <Tab title="Live Updates">
+    After each scan pair (minimum 5 minutes apart), recalculate:
+    
+    ```typescript
+    // source/src/components/realtime-dashboard.tsx:206-219
+    const timeDiffHours = (now - prevScanTime.current) / (1000 * 60 * 60);
+    const idDiff = data.frontier_id - prevFrontier.current;
+    
+    const MIN_GAP_HRS = 5 / 60;  // 5 minutes
+    if (timeDiffHours >= MIN_GAP_HRS && idDiff > 0) {
+      const liveRate = Math.round(idDiff / timeDiffHours);
+      if (liveRate <= 60_000) {  // Sanity cap: 60K IDs/hr
+        setGrowthRate(liveRate);
+        setDataSource("live");
+      }
+    }
+    ```
+    
+    <Warning>
+      Growth rate only updates when scans are **≥5 minutes apart** to prevent division by tiny numbers yielding unrealistic rates.
+    </Warning>
+  </Tab>
+  <Tab title="Session Persistence">
+    Metrics survive page refresh via localStorage:
+    
+    ```typescript
+    // Saved after each scan
+    saveSession({
+      lastScanMs: data.probe_ms,
+      scanCount: newScanCount,
+      lastScanTime: scanTimeStr,
+      growthRate: rateToSave
+    });
+    
+    // Restored on mount
+    useEffect(() => {
+      const session = loadSession();
+      if (session) {
+        if (session.growthRate > 0 && session.growthRate <= 60_000) {
+          setGrowthRate(session.growthRate);
+          setDataSource("live");
+        }
+      }
+    }, []);
+    ```
+  </Tab>
+</Tabs>
+
+## Dynamic Confidence Interval
+
+Unlike the baseline study's static CI, the realtime monitor computes **live confidence bounds** that grow as the frontier expands:
+
+```typescript
+// source/src/components/realtime-dashboard.tsx:115-131
+const F1_F6_VAR = 6.038e11;  // Fixed variance from strata F1-F6
+const F7_VAR_COEFF = (0.864525 * 0.135475) / 716;  // p*(1-p)/n for F7
+
+function computeLiveCI(frontier: number, estimate: number) {
+  const m7 = frontier - 250_000_000;  // F7 stratum size
+  const se = Math.sqrt(F1_F6_VAR + m7 * m7 * F7_VAR_COEFF);
+  const margin = 1.96 * se;  // 95% CI
+  const relWidth = (2 * margin) / estimate;
+  
+  return {
+    lower: Math.round(estimate - margin),
+    upper: Math.round(estimate + margin),
+    se: Math.round(se),
+    relWidth
+  };
+}
+```
+
+<Info>
+  **Why it grows**: Stratum F7 (250M+) expands daily as frontier advances. Larger F7 means higher sampling variance, widening the CI proportionally while keeping the same sample size.
+</Info>
+
+## Live Session Chart
+
+When scans accumulate, a session-specific line chart appears showing frontier progression:
+
+**Features**:
+- X-axis: Time in HH:MM:SS EST format
+- Y-axis: Frontier ID with abbreviated labels (262.2M)
+- Green pulsing indicator in header
+- Keeps last 60 data points (up to 30 minutes in live mode)
+- Interactive tooltips with exact values
+
+**Implementation**: `source/src/components/realtime-dashboard.tsx:511-567`
+
+## Recent Discoveries Timeline
+
+Scrollable list of all valid accounts discovered during the session:
+
+<Tabs>
+  <Tab title="Display">
+    - ID in monospace font
+    - Username with @ prefix
+    - Account type badge (User/Organization) color-coded
+    - Creation timestamp in EST
+    - Green pulsing dot on most recent discovery
+    - Scrollable container (max 400px height)
+  </Tab>
+  <Tab title="Data">
+    ```typescript
+    interface ProbeResult {
+      id: number;
+      exists: boolean;
+      user: {
+        id: number;
+        login: string;
+        type: string;  // "User" | "Organization" | "Bot"
+        created_at: string;  // ISO 8601
+      } | null;
+    }
+    ```
+  </Tab>
+</Tabs>
+
+**Implementation**: `source/src/components/realtime-dashboard.tsx:569-624`
+
+## How Scanning Works Panel
+
+Collapsible explainer section at bottom documenting:
+
+1. **Mode Comparison**:
+   - Live: Auto-refresh every 30s with red pulsing badge
+   - Manual: Single on-demand scan with blue lightning icon
+
+2. **Algorithm Walkthrough**:
+   - Step-by-step explanation of exponential scan → binary search → fine scan
+   - Color-coded numbered badges for each phase
+   - Plain-language descriptions
+
+3. **Estimate Derivation**:
+   - 4-step breakdown: measure validity rates → scale up → sum F1-F6 → add live F7
+   - Formula display with MathBlock component
+   - Example calculations for stratum F3
+
+**Implementation**: `source/src/components/realtime-dashboard.tsx:638-788`
+
+## API Integration
+
+Frontier scans call the `/api/probe` endpoint:
+
+```typescript
+// source/src/components/realtime-dashboard.tsx:200-203
+const res = await fetch(`/api/probe?last=${currentFrontier}&mode=scan`);
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+const data: ScanResult = await res.json();
+```
+
+**Response Structure**:
+```typescript
+interface ScanResult {
+  mode: string;                    // "scan"
+  frontier_id: number;             // Highest valid ID found
+  frontier_user: {                 // Account details at frontier
+    id: number;
+    login: string;
+    type: string;
+    created_at: string;
+  } | null;
+  estimated_total: number;         // Population estimate
+  probes_count: number;            // API calls made
+  probes: ProbeResult[];           // All checked IDs
+  probe_ms: number;                // Latency in milliseconds
+  timestamp: string;               // Scan completion time
+}
+```
+
+<Check>
+  The realtime monitor demonstrates sampling-based estimation in action, giving users hands-on experience with statistical frontier tracking.
+</Check>

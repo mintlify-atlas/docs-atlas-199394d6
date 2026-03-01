@@ -1,0 +1,335 @@
+---
+title: 'Strata Definitions'
+description: 'Detailed breakdown of the 7 strata used in the GitHub User Census'
+icon: 'table-cells'
+---
+
+## Overview
+
+The GitHub ID space (1 to ~262M) is partitioned into **7 non-overlapping strata** (F1-F7) based on ID ranges. Each stratum roughly corresponds to a different era in GitHub's history.
+
+<Info>
+  **Total ID Space**: 262,206,000 IDs  
+  **Total Samples**: 16,000 across all strata  
+  **Sampling Method**: Proportional allocation (sample size ∝ stratum size)
+</Info>
+
+## Strata Summary Table
+
+| Stratum | ID Range | Size | Samples | Valid | Validity Rate | Contribution |
+|---------|----------|------|---------|-------|---------------|-------------|
+| **F1** | 1 – 10M | 10M | 611 | 472 | 77.3% | 7,725,041 |
+| **F2** | 10M – 50M | 40M | 2,445 | 1,956 | 80.0% | 32,000,000 |
+| **F3** | 50M – 100M | 50M | 3,057 | 2,753 | 90.1% | 45,027,805 |
+| **F4** | 100M – 150M | 50M | 3,057 | 2,561 | 83.8% | 41,887,471 |
+| **F5** | 150M – 200M | 50M | 3,057 | 2,312 | 75.6% | 37,814,851 |
+| **F6** | 200M – 250M | 50M | 3,057 | 2,418 | 79.1% | 39,548,577 |
+| **F7** | 250M – 261.7M | 11.7M | 716 | 619 | 86.5% | 10,125,318 |
+| **TOTAL** | 1 – 262M | 262M | 16,000 | 13,091 | **81.8%** | **214,129,064** |
+
+<Note>
+  **Contribution** = Stratum size × Validity rate = Estimated valid accounts in that stratum
+</Note>
+
+---
+
+## F1: Earliest Accounts (1 – 10M)
+
+<CardGroup cols={3}>
+  <Card title="ID Range" icon="hashtag">
+    1 – 10,000,000
+  </Card>
+  <Card title="Era" icon="calendar">
+    2008 – 2011
+  </Card>
+  <Card title="Validity" icon="percent">
+    77.3%
+  </Card>
+</CardGroup>
+
+### Characteristics
+
+- **Size**: 10 million IDs
+- **Samples**: 611
+- **Valid accounts**: 472 (77.3%)
+- **Description**: The very first GitHub accounts, including early adopters and founding accounts
+
+### Demographics
+
+| Metric | Value |
+|--------|-------|
+| User % | 94.7% |
+| Organization % | 5.3% |
+| Mean repositories | 9.1 |
+| Empty accounts | 37.5% |
+| Mean followers | 3.5 |
+
+<Accordion title="Why is validity lower in F1?">
+  Early accounts have the **lowest validity rate** (77.3%) because:
+  - Many early adopters deleted their accounts over the years
+  - GitHub experimented with ID allocation in early days
+  - Some IDs may have been reserved but never assigned
+  - 15+ years have passed, allowing more time for account churn
+</Accordion>
+
+---
+
+## F2: Growth Era (10M – 50M)
+
+<CardGroup cols={3}>
+  <Card title="ID Range" icon="hashtag">
+    10,000,001 – 50,000,000
+  </Card>
+  <Card title="Era" icon="calendar">
+    2012 – 2015
+  </Card>
+  <Card title="Validity" icon="percent">
+    80.0%
+  </Card>
+</CardGroup>
+
+### Characteristics
+
+- **Size**: 40 million IDs
+- **Samples**: 2,445
+- **Valid accounts**: 1,956 (80.0%)
+- **Description**: GitHub's first major growth period as developer adoption increased
+
+### Demographics
+
+| Metric | Value |
+|--------|-------|
+| User % | 93.0% |
+| Organization % | 6.9% |
+| Mean repositories | 2.9 |
+| Empty accounts | 51.7% |
+| Mean followers | 1.6 |
+
+---
+
+## F3: Expansion Period (50M – 100M)
+
+<CardGroup cols={3}>
+  <Card title="ID Range" icon="hashtag">
+    50,000,001 – 100,000,000
+  </Card>
+  <Card title="Era" icon="calendar">
+    2016 – 2018
+  </Card>
+  <Card title="Validity" icon="percent">
+    90.1%
+  </Card>
+</CardGroup>
+
+### Characteristics
+
+- **Size**: 50 million IDs
+- **Samples**: 3,057
+- **Valid accounts**: 2,753 (90.1%)
+- **Description**: Peak validity rate as GitHub became mainstream for developers worldwide
+
+### Demographics
+
+| Metric | Value |
+|--------|-------|
+| User % | 94.6% |
+| Organization % | 4.0% |
+| Mean repositories | 2.6 |
+| Empty accounts | 56.5% |
+| Mean followers | 0.5 |
+
+<Info>
+  **Highest Validity**: F3 has the **highest validity rate** (90.1%) of all strata, likely because these accounts are old enough to be established but recent enough to have low deletion rates.
+</Info>
+
+---
+
+## F4: 2019-2020 Boom (100M – 150M)
+
+<CardGroup cols={3}>
+  <Card title="ID Range" icon="hashtag">
+    100,000,001 – 150,000,000
+  </Card>
+  <Card title="Era" icon="calendar">
+    2019 – 2020
+  </Card>
+  <Card title="Validity" icon="percent">
+    83.8%
+  </Card>
+</CardGroup>
+
+### Characteristics
+
+- **Size**: 50 million IDs
+- **Samples**: 3,057
+- **Valid accounts**: 2,561 (83.8%)
+- **Description**: Rapid growth during COVID-19 pandemic and increased remote work
+
+### Demographics
+
+| Metric | Value |
+|--------|-------|
+| User % | 89.1% |
+| Organization % | 3.3% |
+| Mean repositories | 1.6 |
+| Empty accounts | 66.1% |
+| Mean followers | 0.4 |
+
+---
+
+## F5: 2021-2022 Growth (150M – 200M)
+
+<CardGroup cols={3}>
+  <Card title="ID Range" icon="hashtag">
+    150,000,001 – 200,000,000
+  </Card>
+  <Card title="Era" icon="calendar">
+    2021 – 2022
+  </Card>
+  <Card title="Validity" icon="percent">
+    75.6%
+  </Card>
+</CardGroup>
+
+### Characteristics
+
+- **Size**: 50 million IDs
+- **Samples**: 3,057
+- **Valid accounts**: 2,312 (75.6%)
+- **Description**: Continued growth with increased bot/spam detection and account cleanup
+
+### Demographics
+
+| Metric | Value |
+|--------|-------|
+| User % | 86.0% |
+| Organization % | 3.2% |
+| Mean repositories | 1.0 |
+| Empty accounts | 71.8% |
+| Mean followers | 0.3 |
+
+<Warning>
+  **Validity Drop**: F5 shows the **lowest validity rate** (75.6%), possibly due to aggressive spam/bot detection or increased account churn during this period.
+</Warning>
+
+---
+
+## F6: 2023-2024 Era (200M – 250M)
+
+<CardGroup cols={3}>
+  <Card title="ID Range" icon="hashtag">
+    200,000,001 – 250,000,000
+  </Card>
+  <Card title="Era" icon="calendar">
+    2023 – 2024
+  </Card>
+  <Card title="Validity" icon="percent">
+    79.1%
+  </Card>
+</CardGroup>
+
+### Characteristics
+
+- **Size**: 50 million IDs
+- **Samples**: 3,057
+- **Valid accounts**: 2,418 (79.1%)
+- **Description**: Recent growth with AI/ML coding boom (GitHub Copilot era)
+
+### Demographics
+
+| Metric | Value |
+|--------|-------|
+| User % | 84.0% |
+| Organization % | 2.9% |
+| Mean repositories | 0.5 |
+| Empty accounts | 78.1% |
+| Mean followers | 0.0 |
+
+---
+
+## F7: Latest Accounts (250M – 262M)
+
+<CardGroup cols={3}>
+  <Card title="ID Range" icon="hashtag">
+    250,000,001 – 261,712,000
+  </Card>
+  <Card title="Era" icon="calendar">
+    2025 – 2026
+  </Card>
+  <Card title="Validity" icon="percent">
+    86.5%
+  </Card>
+</CardGroup>
+
+### Characteristics
+
+- **Size**: 11.7 million IDs (live, growing)
+- **Samples**: 716
+- **Valid accounts**: 619 (86.5%)
+- **Description**: The newest accounts, still actively being created
+
+### Demographics
+
+| Metric | Value |
+|--------|-------|
+| User % | 85.1% |
+| Organization % | 2.3% |
+| Mean repositories | 0.3 |
+| Empty accounts | 83.5% |
+| Mean followers | 0.0 |
+
+<Info>
+  **Growing Stratum**: F7 is the only **live stratum**—its upper bound increases daily as new accounts are created. The frontier ID as of February 2026 is 262,206,000.
+</Info>
+
+---
+
+## Temporal Trends
+
+### Validity Rate Over Time
+
+Notice the **U-shaped pattern** in validity rates:
+
+```
+F1 (2008-11):  77.3%  ← Low (old accounts, deletions)
+F2 (2012-15):  80.0%  ← Rising
+F3 (2016-18):  90.1%  ← Peak validity
+F4 (2019-20):  83.8%  ← Declining
+F5 (2021-22):  75.6%  ← Lowest (spam cleanup?)
+F6 (2023-24):  79.1%  ← Recovering
+F7 (2025-26):  86.5%  ← High (new accounts)
+```
+
+<Accordion title="Interpretation">
+  - **Early strata (F1-F2)**: Lower validity due to account age and deletions over time
+  - **Middle strata (F3-F4)**: High validity during GitHub's stable growth period
+  - **Recent strata (F5-F6)**: Lower validity possibly due to spam/bot detection or account suspensions
+  - **Latest stratum (F7)**: Higher validity because accounts are very new (less time for deletion/suspension)
+</Accordion>
+
+### Account Activity Trends
+
+| Stratum | Empty % | Mean Repos | Mean Followers |
+|---------|---------|------------|----------------|
+| F1 | 37.5% | 9.1 | 3.5 |
+| F2 | 51.7% | 2.9 | 1.6 |
+| F3 | 56.5% | 2.6 | 0.5 |
+| F4 | 66.1% | 1.6 | 0.4 |
+| F5 | 71.8% | 1.0 | 0.3 |
+| F6 | 78.1% | 0.5 | 0.0 |
+| F7 | 83.5% | 0.3 | 0.0 |
+
+**Key Insight**: More recent accounts have higher rates of empty profiles, fewer repositories, and fewer followers—likely because they haven't had time to build up activity yet.
+
+---
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Mathematical Framework" icon="square-root-variable" href="/methodology/mathematical-framework">
+    See how these strata combine in the estimator formula
+  </Card>
+  <Card title="Confidence Intervals" icon="chart-line" href="/methodology/confidence-intervals">
+    Learn how uncertainty is quantified via bootstrap resampling
+  </Card>
+</CardGroup>

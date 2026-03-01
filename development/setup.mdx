@@ -1,0 +1,158 @@
+---
+title: Local Development Setup
+description: Set up the GitHub User Estimation web application for local development
+---
+
+This guide walks you through setting up the project locally for development.
+
+## Prerequisites
+
+Before you begin, ensure you have the following installed:
+
+- **Node.js** 20 or later
+- **npm** (comes with Node.js)
+- **Git** for version control
+
+## Installation
+
+<Steps>
+  <Step title="Clone the repository">
+    Clone the source code to your local machine:
+    
+    ```bash
+    git clone <repository-url>
+    cd github-user-estimation-webapp
+    ```
+  </Step>
+
+  <Step title="Install dependencies">
+    Install all required npm packages:
+    
+    ```bash
+    npm install
+    ```
+    
+    This installs the following key dependencies:
+    - **Next.js 14.2.35** - React framework for production
+    - **React 18** - UI library
+    - **Recharts** - Data visualization library
+    - **Tailwind CSS** - Utility-first CSS framework
+    - **Radix UI** - Headless UI components
+    - **KaTeX** - Math typesetting for methodology pages
+  </Step>
+
+  <Step title="Start the development server">
+    Run the Next.js development server:
+    
+    ```bash
+    npm run dev
+    ```
+    
+    The application will be available at [http://localhost:3000](http://localhost:3000)
+  </Step>
+
+  <Step title="Verify the setup">
+    Open your browser and navigate to `http://localhost:3000`. You should see:
+    - Homepage with live GitHub user statistics
+    - Navigation to Results, Realtime Dashboard, Methodology, and Report pages
+    - Data visualizations and charts rendering correctly
+  </Step>
+</Steps>
+
+## Project Structure
+
+The application follows Next.js 14 App Router conventions:
+
+```
+src/
+├── app/              # Next.js pages and routes
+│   ├── page.tsx      # Homepage
+│   ├── results/      # Results page
+│   ├── realtime/     # Realtime dashboard
+│   ├── methodology/  # Methodology page
+│   ├── report/       # Full report page
+│   ├── layout.tsx    # Root layout
+│   └── api/          # API routes
+├── components/       # React components
+│   ├── ui/          # Reusable UI components
+│   └── *.tsx        # Feature components
+├── lib/             # Utility functions
+│   ├── data.ts      # Data access layer
+│   ├── utils.ts     # General utilities
+│   └── constants.ts # App constants
+└── data/            # Static data files
+    ├── baseline.json # Baseline estimation data
+    └── history.json  # Daily frontier updates
+```
+
+## Available Scripts
+
+All npm scripts are defined in `package.json`:
+
+### `npm run dev`
+Starts the Next.js development server with hot module replacement. The app runs on `http://localhost:3000`.
+
+### `npm run build`
+Creates an optimized production build. This compiles TypeScript, bundles assets, and generates static pages.
+
+### `npm start`
+Starts the production server after running `npm run build`.
+
+### `npm run lint`
+Runs ESLint to check code quality and enforce coding standards.
+
+## Data Files
+
+The application relies on two critical JSON data files:
+
+### `src/data/baseline.json`
+Contains the baseline stratified sampling results from February 17, 2026:
+- Stratum definitions (F1-F7) with ID ranges
+- Validity rates (`p_hat`) for each stratum
+- Population estimates and confidence intervals
+- Ground truth validation points (V1-V8)
+
+### `src/data/history.json`
+Tracks daily frontier updates:
+- Date of update
+- Maximum valid GitHub user ID (`frontier_id`)
+- Estimated total valid accounts
+- Daily new IDs added
+
+<Note>
+  These data files are updated automatically by GitHub Actions. See [Data Updates](/development/data-updates) for details.
+</Note>
+
+## Development Workflow
+
+1. **Make changes** to source files in `src/`
+2. **Hot reload** automatically updates the browser
+3. **Test locally** by navigating through all pages
+4. **Run linter** with `npm run lint` before committing
+5. **Build** with `npm run build` to verify production readiness
+
+## Troubleshooting
+
+### Port 3000 already in use
+If port 3000 is occupied, Next.js will automatically try port 3001, 3002, etc. You can also specify a custom port:
+
+```bash
+npm run dev -- -p 3001
+```
+
+### TypeScript errors
+Ensure all dependencies are installed and your IDE's TypeScript server is running. Restart your editor if needed.
+
+### Module not found errors
+Delete `node_modules` and reinstall:
+
+```bash
+rm -rf node_modules package-lock.json
+npm install
+```
+
+## Next Steps
+
+- Learn about [Data Updates](/development/data-updates) to understand how frontier tracking works
+- Review [Deployment](/development/deployment) to publish your changes
+- Explore the [Methodology](/methodology/overview) to understand the estimation algorithm

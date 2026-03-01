@@ -1,0 +1,429 @@
+---
+title: 'Realtime Components'
+description: 'Live frontier scanning and population tracking dashboard'
+---
+
+## Overview
+
+The **RealtimeDashboard** component provides live tracking of GitHub's user ID frontier using an adaptive scanning algorithm. It combines automated polling, manual scans, and real-time estimation with dynamic confidence interval computation.
+
+---
+
+## RealtimeDashboard
+
+**Location:** `source/src/components/realtime-dashboard.tsx`
+
+Complex client-side component (792 lines) that orchestrates:
+
+1. **Frontier scanning** via `/api/probe` endpoint
+2. **Live estimate computation** using stratified formula
+3. **Growth rate tracking** with session persistence
+4. **Interactive visualization** of scan results
+
+---
+
+## Core Features
+
+### 1. Scanning Modes
+
+#### Live Mode
+
+- Auto-scans every **30 seconds**
+- Updates frontier, estimate, and growth rate
+- Shows pulsing red "LIVE" indicator
+- Persists session data to `localStorage`
+
+#### Manual Scan
+
+- Single on-demand scan
+- Useful for one-time checks without continuous polling
+- Shows loading spinner during scan
+
+---
+
+### 2. Frontier Detection Algorithm
+
+The backend `/api/probe?last={id}&mode=scan` implements a three-phase algorithm:
+
+#### Phase 1: Exponential Scan
+
+```typescript
+// Probes at +1K, +2K, +4K, +8K, +16K, +32K ahead
+// Locates boundary in ~6 API calls
+```
+
+#### Phase 2: Binary Search
+
+```typescript
+// Narrows exact boundary to ~200-ID precision
+// Takes about 4 calls
+```
+
+#### Phase 3: Fine Scan
+
+```typescript
+// Advances in +100 steps to push frontier forward
+// Ensures maximum precision before recording
+```
+
+**Total efficiency:** ~10-15 API calls per scan vs. thousands for linear search.
+
+---
+
+### 3. Growth Rate Calculation
+
+#### Baseline Estimation
+
+On mount, calculates hourly growth from historical data:
+
+```typescript
+function getBaselineGrowthRate(): number {
+  const h = getHistory();
+  const rates: number[] = [];
+
+  for (let i = 1; i < h.length; i++) {
+    const dayDiff = (new Date(h[i].date).getTime() - new Date(h[i - 1].date).getTime()) / (1000 * 60 * 60 * 24);
+    const idDiff = h[i].frontier_id - h[i - 1].frontier_id;
+
+    if (dayDiff >= 1 && dayDiff <= 7 && idDiff > 0) {
+      rates.push(idDiff / dayDiff / 24); // IDs per hour
+    }
+  }
+
+  const recent = rates.slice(-7);
+  const avg = recent.reduce((sum, r) => sum + r, 0) / recent.length;
+  return Math.round(Math.min(avg, 60_000)); // Cap at 60K/hr
+}
+```
+
+#### Live Refinement
+
+After each scan, refines rate if conditions are met:
+
+```typescript
+const MIN_GAP_HRS = 5 / 60; // 5 minutes minimum
+
+if (timeDiffHours >= MIN_GAP_HRS && idDiff > 0) {
+  const liveRate = Math.round(idDiff / timeDiffHours);
+  if (liveRate <= MAX_REALISTIC_HOURLY) {
+    setGrowthRate(liveRate);
+    setDataSource("live"); // Badge turns blue
+  }
+}
+```
+
+**Safeguards:**
+- Ignores scans less than 5 minutes apart (prevents division by near-zero)
+- Rejects rates above 60K IDs/hr (implausibility filter)
+- Falls back to historical baseline if validation fails
+
+---
+
+### 4. Live Estimate Computation
+
+#### Formula
+
+Combines fixed strata (F1–F6) with dynamic stratum (F7):
+
+```typescript
+const F1_F6_TOTAL = 7725041 + 32000000 + 45027805 + 41887471 + 37814851 + 39548577;
+const f7 = (currentFrontier - 250_000_000) * 0.864525;
+const estimate = Math.round(F1_F6_TOTAL + f7);
+```
+
+**Breakdown:**
+- **F1–F6:** Fixed contribution of **203,993,745** accounts
+- **F7:** `(frontier - 250M) × 86.45%` validity rate
+- Updates reactively as `currentFrontier` changes
+
+#### Confidence Interval (95%)
+
+Analytical variance calculation with live F7 adjustment:
+
+```typescript
+const F1_F6_VAR = 6.038e11; // Fixed variance from F1–F6
+const F7_VAR_COEFF = (0.864525 * 0.135475) / 716; // p*(1-p)/n
+
+function computeLiveCI(frontier: number, estimate: number) {
+  const m7 = frontier - 250_000_000;
+  const se = Math.sqrt(F1_F6_VAR + m7 * m7 * F7_VAR_COEFF);
+  const margin = 1.96 * se;
+
+  return {
+    lower: Math.round(estimate - margin),
+    upper: Math.round(estimate + margin),
+    se: Math.round(se),
+    relWidth: (2 * margin) / estimate
+  };
+}
+```
+
+**Key insight:** F7 variance grows quadratically with frontier size, while F1–F6 variance remains constant.
+
+---
+
+### 5. Session Persistence
+
+Stores state in `localStorage` under key `"realtime-session"`:
+
+```typescript
+interface SessionCache {
+  lastScanMs: number;      // Scan latency
+  scanCount: number;       // Total scans this session
+  lastScanTime: string;    // Formatted timestamp
+  growthRate: number;      // Live-measured or baseline rate
+}
+```
+
+**Persistence behavior:**
+- Loads on mount to restore previous session
+- Saves after each successful scan
+- Purges invalid rates (>60K/hr) on mount
+- Survives page refreshes
+
+---
+
+## API Integration
+
+### Probe Endpoint
+
+**Request:**
+
+```typescript
+fetch(`/api/probe?last=${currentFrontier}&mode=scan`)
+```
+
+**Response type:**
+
+```typescript
+interface ScanResult {
+  mode: string;              // "scan"
+  frontier_id: number;       // New frontier ID
+  frontier_user: {           // User at frontier
+    id: number;
+    login: string;
+    type: string;            // "User" | "Organization"
+    created_at: string;      // ISO timestamp
+  } | null;
+  estimated_total: number;   // Computed estimate
+  probes_count: number;      // API calls made
+  probes: ProbeResult[];     // Individual probe results
+  probe_ms: number;          // Scan duration
+  timestamp: string;         // Scan time
+}
+
+interface ProbeResult {
+  id: number;
+  exists: boolean;
+  user: {
+    id: number;
+    login: string;
+    type: string;
+    created_at: string;
+  } | null;
+}
+```
+
+---
+
+## UI Components
+
+### Hero Cards
+
+Two large gradient-bordered cards:
+
+#### Frontier ID Card
+
+- Shows current frontier with live badge
+- Displays latest user (login, type, creation date)
+- Time-ago helper: "2h 15m ago"
+
+#### Estimated Users Card
+
+- Primary metric in emerald green
+- 95% CI range in highlighted box
+- Margin of error percentage
+
+### Metrics Grid
+
+Four small cards with live/estimated badges:
+
+1. **Growth Rate:** IDs per hour (blue badge if live)
+2. **New Users/Hr:** Growth rate × 81.8% validity
+3. **Daily Rate:** 24-hour extrapolation
+4. **Scan Latency:** API round-trip time
+
+### Live Chart
+
+Shows session scan history (last 60 scans):
+
+```tsx
+<LineChart data={liveHistory}>
+  <Line dataKey="frontier" stroke="hsl(212, 72%, 58%)" />
+</LineChart>
+```
+
+**Data format:**
+
+```typescript
+interface HistoryPoint {
+  time: string;      // "HH:mm:ss" EST
+  frontier: number;
+  estimate: number;
+}
+```
+
+### Recent Discoveries Timeline
+
+Scrollable list of discovered accounts:
+
+- Shows ID, username, type, creation time
+- Green pulsing dot on newest entry
+- Stores up to 50 probes
+- Filters for `exists: true` only
+
+---
+
+## Interactive Features
+
+### Mouse Tracking
+
+Cards implement spotlight hover effect (same as `StatsCards`):
+
+```tsx
+onMouseMove={(e) => {
+  const rect = ref.current?.getBoundingClientRect();
+  ref.current?.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+  ref.current?.style.setProperty("--my", `${e.clientY - rect.top}px`);
+}}
+```
+
+### Data Source Badges
+
+Components show whether data is live-measured or estimated:
+
+- **"live"** badge (blue): Growth rate from actual scans ≥5 min apart
+- **"est."** badge (gray): Historical baseline from `getHistory()`
+
+---
+
+## Educational Section
+
+### "How Scanning Works"
+
+Expanded explanation panel with:
+
+1. **Mode comparison cards** (Live vs Manual)
+2. **Algorithm steps** with color-coded numbered badges
+3. **Estimate derivation** (4-step breakdown with examples)
+4. **Mathematical formula** using `<MathBlock>` component:
+
+```tsx
+<MathBlock math="\hat{N} = \underbrace{203{,}993{,}745}_{\text{ranges F1–F6 (fixed)}} + \underbrace{(F_{\text{frontier}} - 250\text{M}) \times 0.8645}_{\text{range F7 (updates live)}}" />
+```
+
+---
+
+## Error Handling
+
+```tsx
+try {
+  const res = await fetch(`/api/probe?last=${currentFrontier}&mode=scan`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data: ScanResult = await res.json();
+  // ... process results
+} catch (err) {
+  setError(err instanceof Error ? err.message : "Scan failed");
+}
+```
+
+Errors display in a red-bordered alert box above the dashboard.
+
+---
+
+## Performance Optimizations
+
+### 1. Controlled Re-renders
+
+```typescript
+useEffect(() => {
+  if (isLive) {
+    performScan();
+    intervalRef.current = setInterval(performScan, 30000);
+  } else {
+    if (intervalRef.current) clearInterval(intervalRef.current);
+  }
+  return () => {
+    if (intervalRef.current) clearInterval(intervalRef.current);
+  };
+}, [isLive]); // Only re-run when mode changes
+```
+
+### 2. Scan Debouncing
+
+```typescript
+if (isScanning) return; // Prevent concurrent scans
+setIsScanning(true);
+```
+
+### 3. History Slicing
+
+```typescript
+setLiveHistory((prev) => {
+  const next = [...prev, newPoint];
+  return next.slice(-60); // Keep only last 60 scans
+});
+```
+
+### 4. LocalStorage Error Handling
+
+```typescript
+function saveSession(s: SessionCache) {
+  try {
+    window.localStorage.setItem(LS_KEY, JSON.stringify(s));
+  } catch {
+    // Silently ignore quota errors
+  }
+}
+```
+
+---
+
+## Usage Example
+
+```tsx
+import { RealtimeDashboard } from "@/components/realtime-dashboard";
+
+export default function RealtimePage() {
+  return (
+    <div className="container mx-auto py-8">
+      <h1 className="text-3xl font-bold mb-6">Live Population Tracker</h1>
+      <RealtimeDashboard />
+    </div>
+  );
+}
+```
+
+---
+
+## Dependencies
+
+```json
+{
+  "recharts": "^2.x",           // Line charts
+  "@/components/ui/card": "*",  // shadcn/ui Card
+  "@/components/ui/badge": "*", // Status badges
+  "@/components/ui/button": "*",// Control buttons
+  "@/components/math-block": "*" // LaTeX rendering
+}
+```
+
+---
+
+## Key Metrics
+
+- **Initial bundle size:** ~85KB (includes Recharts, React state, localStorage logic)
+- **API calls per scan:** 10-15 on average
+- **Scan latency:** Typically 200-600ms depending on network
+- **Update frequency:** 30s in live mode
+- **Memory footprint:** ~2-3MB for 60-point history

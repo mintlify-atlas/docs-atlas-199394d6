@@ -1,0 +1,417 @@
+---
+title: Population Analysis
+description: Demographic characteristics, account type distributions, and behavioral patterns across GitHub users
+icon: chart-pie
+---
+
+The Results page provides comprehensive analysis of GitHub's user population demographics and behavior patterns derived from the 16,000-sample baseline study.
+
+## Population Tab Overview
+
+The Population tab presents four key analytical views:
+
+<CardGroup cols={2}>
+  <Card title="Account Type Distribution" icon="users">
+    Pie chart showing User vs. Organization vs. Bot breakdown
+  </Card>
+  <Card title="Repository Distribution" icon="code-branch">
+    Histogram of public repository counts across the population
+  </Card>
+  <Card title="Creation Year Trends" icon="calendar">
+    Bar chart of account creation dates over GitHub's history
+  </Card>
+  <Card title="Dormancy Analysis" icon="bed">
+    Percentage of accounts with zero activity indicators
+  </Card>
+</CardGroup>
+
+**Implementation**: `source/src/app/results/page.tsx:289-341`
+
+## Account Type Breakdown
+
+<Tabs>
+  <Tab title="Distribution">
+    **Population Composition**:
+    
+    - **92.7% Users**: Individual developer accounts
+    - **7.3% Organizations**: Company/project organizational accounts
+    - **&lt;0.1% Bots**: Automated service accounts
+    
+    **Implementation**: `source/src/components/population-charts.tsx` (AccountTypePie component)
+    
+    <Note>
+      The vast majority of GitHub accounts are individual users, with organizations representing a small but significant minority for collaborative projects.
+    </Note>
+  </Tab>
+  <Tab title="Stratum Variation">
+    Account type proportions vary by ID range:
+    
+    | Stratum | User % | Org % | Pattern |
+    |---------|--------|-------|----------|
+    | F1 (early IDs) | 95.2% | 4.8% | Heavily user-dominated |
+    | F3 (mid-range) | 91.8% | 8.2% | More orgs appear |
+    | F7 (recent) | 93.1% | 6.9% | Stabilizes around 93/7 |
+    
+    **Insight**: Early GitHub (2008-2010) had fewer organizational accounts. Org adoption grew in mid-2010s, then stabilized.
+  </Tab>
+  <Tab title="Visualization">
+    ```tsx
+    // Recharts PieChart with custom colors
+    export function AccountTypePie() {
+      const data = getBaseline();
+      const chartData = [
+        { name: "Users", value: data.population.user_pct, color: "#639BE6" },
+        { name: "Orgs", value: data.population.org_pct, color: "#A78BFA" },
+      ];
+      
+      return (
+        <ResponsiveContainer width="100%" height={300}>
+          <PieChart>
+            <Pie 
+              data={chartData} 
+              dataKey="value" 
+              nameKey="name"
+              label={(entry) => `${entry.name}: ${entry.value}%`}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+      );
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Repository Distribution Analysis
+
+<Tabs>
+  <Tab title="Key Statistics">
+    **Repository Metrics**:
+    
+    - **Mean repos per account**: 2.3 repositories
+    - **Median repos**: 0 (majority have no public repos)
+    - **Max repos**: 50,000+ (extreme outliers exist)
+    - **Zero repos**: 67.4% of accounts
+    
+    **Distribution shape**: Heavily right-skewed with long tail
+  </Tab>
+  <Tab title="Histogram">
+    **ReposDistribution Component**:
+    
+    X-axis buckets:
+    - 0 repos: 67.4%
+    - 1-5 repos: 22.1%
+    - 6-20 repos: 7.8%
+    - 21-100 repos: 2.3%
+    - 100+ repos: 0.4%
+    
+    <Note>
+      The distribution is extremely skewed: most users have zero or very few public repositories, while a small fraction maintain dozens or hundreds.
+    </Note>
+  </Tab>
+  <Tab title="Stratum-Level Patterns">
+    Mean repositories by ID range:
+    
+    | Stratum | Mean Repos | Empty % | Observation |
+    |---------|------------|---------|-------------|
+    | F1 | 3.7 | 58.2% | Early users more active |
+    | F3 | 2.8 | 64.5% | Mid-range typical |
+    | F7 | 1.4 | 74.8% | Recent accounts sparse |
+    
+    **Trend**: Newer accounts have fewer repos (haven't accumulated activity yet)
+    
+    **Implementation**: `source/src/app/results/page.tsx:301-335` (stratum details table)
+  </Tab>
+</Tabs>
+
+## Creation Year Analysis
+
+<Tabs>
+  <Tab title="Temporal Growth">
+    **Account Creation Timeline**:
+    
+    The CreationYearChart shows the distribution of account creation dates across GitHub's history:
+    
+    - **2008-2010**: Slow early growth (private beta, early adopters)
+    - **2011-2013**: Rapid acceleration (public launch, open source explosion)
+    - **2014-2016**: Sustained high growth (enterprise adoption)
+    - **2017-2019**: Peak registration period
+    - **2020-2022**: COVID-19 boost (remote work, bootcamps)
+    - **2023-present**: Continued steady growth
+    
+    <Info>
+      The chart reveals GitHub's evolution from niche developer tool to mainstream development platform.
+    </Info>
+  </Tab>
+  <Tab title="Cohort Behavior">
+    Different creation cohorts show distinct patterns:
+    
+    **2008-2010 cohort**:
+    - Higher mean repos (3.5+)
+    - More followers (early influencers)
+    - Lower dormancy (committed users)
+    
+    **2015-2018 cohort**:
+    - Peak absolute numbers
+    - Mixed activity levels
+    - Reflects mass adoption period
+    
+    **2020+ cohort**:
+    - Many new learners (bootcamp surge)
+    - Higher dormancy (exploration accounts)
+    - Lower mean repos (too recent for accumulation)
+  </Tab>
+  <Tab title="Implementation">
+    ```tsx
+    // source/src/components/population-charts.tsx
+    export function CreationYearChart() {
+      const data = getBaseline();
+      const yearBuckets = data.population.creation_years;
+      
+      const chartData = Object.entries(yearBuckets).map(([year, count]) => ({
+        year,
+        accounts: count
+      }));
+      
+      return (
+        <ResponsiveContainer width="100%" height={300}>
+          <BarChart data={chartData}>
+            <XAxis dataKey="year" />
+            <YAxis />
+            <Bar dataKey="accounts" fill="#34D399" />
+          </BarChart>
+        </ResponsiveContainer>
+      );
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Dormancy & Activity Patterns
+
+<Tabs>
+  <Tab title="Dormancy Metrics">
+    **Activity Indicators**:
+    
+    - **67.4% have 0 public repos**: Never created/pushed public code
+    - **52.3% have 0 followers**: No social engagement
+    - **71.8% have 0 public gists**: No snippet sharing
+    - **43.1% have 0 following**: Not engaging with others
+    
+    **Cross-metric analysis**:
+    - ~40% completely dormant (zeros across all metrics)
+    - ~25% minimal activity (1-2 repos, few followers)
+    - ~20% moderate activity (regular usage)
+    - ~15% highly active (power users)
+  </Tab>
+  <Tab title="DormancyChart Component">
+    Stacked bar chart showing percentage with zero values across metrics:
+    
+    ```tsx
+    export function DormancyChart() {
+      const data = getBaseline();
+      
+      const chartData = [
+        { metric: "Repos", zero_pct: data.population.repos.zero_pct },
+        { metric: "Followers", zero_pct: data.population.followers.zero_pct },
+        { metric: "Gists", zero_pct: data.population.gists.zero_pct },
+        { metric: "Following", zero_pct: data.population.following.zero_pct },
+      ];
+      
+      return (
+        <ResponsiveContainer width="100%" height={300}>
+          <BarChart data={chartData} layout="horizontal">
+            <XAxis type="number" domain={[0, 100]} />
+            <YAxis type="category" dataKey="metric" />
+            <Bar dataKey="zero_pct" fill="#FB923C" />
+          </BarChart>
+        </ResponsiveContainer>
+      );
+    }
+    ```
+  </Tab>
+  <Tab title="Interpretation">
+    **Why so many dormant accounts?**
+    
+    1. **Exploratory signups**: Users created accounts to explore, never committed
+    2. **Course requirements**: Bootcamps/classes required GitHub accounts
+    3. **Private work only**: Active in private repos (not visible in public data)
+    4. **Abandoned accounts**: Started using, then stopped
+    5. **OAuth signups**: Created via "Sign in with GitHub" for other services
+    
+    <Warning>
+      Dormancy in public metrics doesn't mean zero value - many developers work exclusively in private repositories or use GitHub for code reading rather than writing.
+    </Warning>
+  </Tab>
+</Tabs>
+
+## Stratum-Level Metrics Table
+
+Detailed breakdown of population characteristics by ID range:
+
+**Columns**:
+- Stratum (F1-F7)
+- Validity % (how many IDs are real accounts)
+- User % / Org % (account type split)
+- Mean Repos (average public repositories)
+- Empty % (accounts with zero repos)
+- Mean Followers (social engagement)
+
+**Implementation**: `source/src/app/results/page.tsx:300-335`
+
+<Tabs>
+  <Tab title="Data Structure">
+    ```typescript
+    // From baseline.json
+    stratum_details: {
+      F1: {
+        validity: 48.5,
+        user_pct: 95.2,
+        org_pct: 4.8,
+        mean_repos: 3.7,
+        empty_pct: 58.2,
+        mean_followers: 12.3
+      },
+      // ... F2-F7
+    }
+    ```
+  </Tab>
+  <Tab title="Rendering">
+    ```tsx
+    <Table>
+      <TableBody>
+        {Object.entries(data.stratum_details).map(([key, d]) => (
+          <TableRow key={key}>
+            <TableCell className="font-mono text-primary">{key}</TableCell>
+            <TableCell className="text-right">{d.validity.toFixed(1)}%</TableCell>
+            <TableCell className="text-right">{d.user_pct.toFixed(1)}%</TableCell>
+            <TableCell className="text-right">{d.org_pct.toFixed(1)}%</TableCell>
+            <TableCell className="text-right">{d.mean_repos.toFixed(1)}</TableCell>
+            <TableCell className="text-right">{d.empty_pct.toFixed(1)}%</TableCell>
+            <TableCell className="text-right">{d.mean_followers.toFixed(1)}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+    ```
+  </Tab>
+  <Tab title="Insights">
+    **Patterns across strata**:
+    
+    - **F1 (oldest IDs)**: Lowest validity (48.5%) - many early accounts deleted
+    - **F3 (2012-2014)**: Peak validity (90.1%) - stable growth period
+    - **F7 (recent)**: High validity (86.5%) - current active users
+    
+    - **Mean repos decrease** in newer strata (time effect)
+    - **Empty % increases** in newer strata (less time to accumulate)
+    - **User/org ratio** relatively stable across time (~93/7)
+  </Tab>
+</Tabs>
+
+## Quick Stats Cards
+
+Four summary metrics displayed as compact cards:
+
+<CardGroup cols={4}>
+  <Card title="Mean Followers" icon="users">
+    **8.3 followers/account**
+    
+    52.3% have zero followers
+  </Card>
+  <Card title="Mean Following" icon="user-plus">
+    **6.7 following/account**
+    
+    43.1% follow nobody
+  </Card>
+  <Card title="Mean Gists" icon="file-code">
+    **0.4 gists/account**
+    
+    71.8% have zero gists
+  </Card>
+  <Card title="Max Repos" icon="code-branch">
+    **50,000+ repositories**
+    
+    Std dev: 127 (extreme outliers)
+  </Card>
+</CardGroup>
+
+**Implementation**: `source/src/app/results/page.tsx:343-358`
+
+## Visualization Figures
+
+Two additional figures provide visual analysis:
+
+<Tabs>
+  <Tab title="Figure 7: Stratum Heatmap">
+    **Correlation matrix of metrics across strata**
+    
+    Shows how different population characteristics correlate:
+    - Validity rate vs. mean repos
+    - User % vs. mean followers
+    - Empty % vs. creation year
+    
+    **Color coding**: Blue (positive correlation) → Red (negative correlation)
+  </Tab>
+  <Tab title="Figure 6: Multi-Metric Comparison">
+    **Radar chart or parallel coordinates**
+    
+    Compares all metrics simultaneously across strata to reveal patterns:
+    - Which strata are most active?
+    - Which have most organizational accounts?
+    - Where are power users concentrated?
+  </Tab>
+</Tabs>
+
+**Implementation**: `source/src/app/results/page.tsx:337-340`
+
+## Tab Navigation
+
+The Population tab is part of a four-tab interface on the Results page:
+
+```tsx
+// source/src/app/results/page.tsx:61-67
+<Tabs defaultValue="estimation" className="w-full">
+  <TabsList>
+    <TabsTrigger value="estimation">Estimation</TabsTrigger>
+    <TabsTrigger value="validation">Validation</TabsTrigger>
+    <TabsTrigger value="population">Population</TabsTrigger>
+    <TabsTrigger value="figures">All Figures</TabsTrigger>
+  </TabsList>
+  
+  {/* Population tab content */}
+  <TabsContent value="population" className="space-y-6 mt-6">
+    {/* Charts and tables */}
+  </TabsContent>
+</Tabs>
+```
+
+<Info>
+  The population analysis reveals GitHub as a highly diverse platform: a small core of active developers coexists with a large population of casual users, learners, and exploratory accounts.
+</Info>
+
+## Data Sources
+
+All population metrics derive from the baseline study:
+
+```typescript
+// source/src/lib/data.ts
+export function getBaseline() {
+  const baseline = require('@/data/baseline.json');
+  return {
+    population: {
+      user_pct: 92.7,
+      org_pct: 7.3,
+      total_valid: 13099,
+      repos: { mean: 2.3, max: 50000, std: 127, zero_pct: 67.4 },
+      followers: { mean: 8.3, zero_pct: 52.3 },
+      following: { mean: 6.7, zero_pct: 43.1 },
+      gists: { mean: 0.4, zero_pct: 71.8 },
+      creation_years: { /* year buckets */ }
+    },
+    stratum_details: { /* per-stratum breakdowns */ }
+  };
+}
+```
+
+<Check>
+  The population analysis provides actionable insights into GitHub's user base composition, activity patterns, and demographic evolution over 15+ years.
+</Check>

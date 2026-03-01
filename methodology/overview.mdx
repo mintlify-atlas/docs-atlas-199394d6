@@ -1,0 +1,126 @@
+---
+title: 'Methodology Overview'
+description: 'Introduction to the statistical methodology behind the GitHub User Census'
+icon: 'microscope'
+---
+
+## Research Approach
+
+The GitHub User Census uses **stratified random sampling** to estimate the total number of valid GitHub accounts. This methodology provides a scientifically rigorous and unbiased estimate of GitHub's population.
+
+<Info>
+  **Key Insight**: GitHub assigns sequential numeric IDs to every user and organization. By sampling across this ID space, we can estimate the total valid population.
+</Info>
+
+## Why Stratified Sampling?
+
+The GitHub ID space spans from 1 to approximately 262 million (as of February 2026). However, not all IDs are valid:
+
+<CardGroup cols={2}>
+  <Card title="Valid Accounts" icon="check" color="#34D399">
+    Active users and organizations that exist and are accessible via the GitHub API
+  </Card>
+  <Card title="Invalid IDs" icon="xmark" color="#F87171">
+    Deleted accounts, suspended accounts, or IDs that were never assigned
+  </Card>
+</CardGroup>
+
+Stratified sampling divides the ID space into **7 distinct strata** (ranges), allowing us to:
+
+- Account for temporal variation in account validity rates
+- Reduce sampling variance compared to simple random sampling
+- Ensure representation across GitHub's entire history
+- Generate more precise confidence intervals
+
+## Sampling Statistics
+
+<CardGroup cols={2}>
+  <Card title="16,000" icon="chart-scatter">
+    Random samples collected across all strata
+  </Card>
+  <Card title="81.8%" icon="percent">
+    Overall validity rate (proportion of sampled IDs that are valid)
+  </Card>
+  <Card title="8,000" icon="magnifying-glass-chart">
+    Ground truth verification samples from 8 consecutive ID ranges
+  </Card>
+  <Card title="1,000" icon="arrows-rotate">
+    Bootstrap iterations for confidence interval calculation
+  </Card>
+</CardGroup>
+
+## Key Estimate (February 2026)
+
+<Note>
+  **Point Estimate**: 214,129,064 valid accounts  
+  **95% Confidence Interval**: [212,542,476 – 215,716,002]  
+  **Confidence Interval Width**: ±1.5% relative to point estimate
+</Note>
+
+This estimate includes both individual user accounts and organization accounts.
+
+## Methodology Benefits
+
+<AccordionGroup>
+  <Accordion title="Unbiased Estimator">
+    The stratified estimator is mathematically unbiased: E[N̂] = N. This means that on average, our estimate equals the true population size.
+  </Accordion>
+  
+  <Accordion title="Variance Reduction">
+    By dividing the population into homogeneous strata, we reduce estimation variance compared to simple random sampling, resulting in narrower confidence intervals.
+  </Accordion>
+  
+  <Accordion title="Temporal Awareness">
+    Different strata correspond to different time periods in GitHub's history, capturing the evolution of validity rates over time (e.g., early accounts have lower validity due to account deletion).
+  </Accordion>
+  
+  <Accordion title="Bootstrap Validation">
+    Bootstrap resampling provides robust confidence intervals that don't rely on strict parametric assumptions.
+  </Accordion>
+</AccordionGroup>
+
+## Data Collection
+
+All data was collected via the **GitHub REST API** with proper rate limiting:
+
+```bash Sample API Call
+curl -H "Authorization: token YOUR_TOKEN" \
+  https://api.github.com/user/12345678
+```
+
+For each sampled ID, we check:
+- Whether the account exists (200 response vs 404)
+- Account type (user vs organization)
+- Public profile metadata (repos, followers, activity)
+
+<Warning>
+  **Rate Limit**: GitHub API allows 5,000 requests per hour for authenticated requests. Our 24,000 total API calls were collected over multiple hours with appropriate throttling.
+</Warning>
+
+## Validation
+
+We validated our methodology using:
+
+1. **Ground truth verification**: 8,000 consecutive IDs across 8 different ranges
+2. **Partition analysis**: Comparing estimates from different random partitions of the sample
+3. **Unbiasedness testing**: Monte Carlo simulations showing mean error near zero
+4. **Bootstrap stability**: Consistent confidence intervals across 1,000 resamples
+
+See the [Mathematical Framework](/methodology/mathematical-framework) for detailed equations.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Stratified Sampling" icon="layer-group" href="/methodology/stratified-sampling">
+    Learn how stratified random sampling works
+  </Card>
+  <Card title="Strata Definitions" icon="table-cells" href="/methodology/strata-definitions">
+    View the 7 strata and their ID ranges
+  </Card>
+  <Card title="Mathematical Framework" icon="square-root-variable" href="/methodology/mathematical-framework">
+    Explore the formulas and equations
+  </Card>
+  <Card title="Confidence Intervals" icon="chart-line" href="/methodology/confidence-intervals">
+    Understand bootstrap CI calculation
+  </Card>
+</CardGroup>

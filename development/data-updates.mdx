@@ -1,0 +1,285 @@
+---
+title: Data Updates
+description: How the GitHub frontier tracking and daily data updates work
+---
+
+The GitHub User Estimation app uses automated data updates to track the growing GitHub user population in real-time.
+
+## Overview
+
+The application maintains two key data files that power all visualizations and statistics:
+
+- **`baseline.json`** - Static baseline from stratified sampling (February 17, 2026)
+- **`history.json`** - Daily frontier updates with new estimates
+
+A GitHub Actions workflow runs **every 3 hours** to find the latest maximum valid user ID (the "frontier") and compute a new population estimate.
+
+## Data File Structure
+
+### baseline.json
+
+Contains the complete stratified sampling analysis:
+
+```json
+{
+  "generated_at": "2026-02-17",
+  "frontier_m": 262206000,
+  "estimate": {
+    "point": 214129064,
+    "ci_lower": 212542476,
+    "ci_upper": 215716002,
+    "validity_rate": 0.8182
+  },
+  "strata": {
+    "F1": { "start": 1, "end": 10000000, "p_hat": 0.772504, ... },
+    "F2": { "start": 10000001, "end": 50000000, "p_hat": 0.800000, ... },
+    ...
+  }
+}
+```
+
+Key fields:
+- `frontier_m` - Maximum user ID at baseline
+- `estimate` - Population estimate with confidence intervals
+- `strata` - Seven ID ranges (F1-F7) with validity rates
+- `ground_truth` - Validation points (V1-V8)
+
+### history.json
+
+Appends a new entry every time the frontier is updated:
+
+```json
+[
+  {
+    "date": "2026-02-15",
+    "frontier_id": 261712000,
+    "estimated_total": 214129064,
+    "daily_new_ids": 0
+  },
+  {
+    "date": "2026-02-17",
+    "frontier_id": 262206000,
+    "estimated_total": 214358291,
+    "daily_new_ids": 494000
+  }
+]
+```
+
+Each entry tracks:
+- `date` - ISO date string (YYYY-MM-DD)
+- `frontier_id` - Maximum valid user ID found
+- `estimated_total` - Recalculated population estimate
+- `daily_new_ids` - Growth since last update
+
+## Update Script: update-frontier.ts
+
+The frontier update script (`scripts/update-frontier.ts`) performs three main tasks:
+
+<Steps>
+  <Step title="Find the new frontier">
+    Uses binary search to efficiently locate the maximum valid GitHub user ID:
+    
+    1. Starts from the last known frontier
+    2. Searches up to +5 million IDs ahead
+    3. Calls GitHub API `/user/{id}` to test validity
+    4. Returns 200 (valid) or 404 (invalid/deleted)
+    5. Scans forward to ensure no gaps are missed
+  </Step>
+
+  <Step title="Recompute the estimate">
+    Applies baseline validity rates to the new frontier:
+    
+    - Strata F1-F6 use fixed contributions (IDs below 250M)
+    - Stratum F7 extends from 250M to the new frontier
+    - New estimate = sum of all strata contributions
+    
+    ```typescript
+    function computeEstimate(newFrontier, baseline) {
+      let total = 0;
+      for (const stratum of strata) {
+        if (stratum === "F7") {
+          const newSize = newFrontier - (stratum.start - 1);
+          total += newSize * stratum.p_hat;
+        } else {
+          total += stratum.contribution;
+        }
+      }
+      return Math.round(total);
+    }
+    ```
+  </Step>
+
+  <Step title="Update history.json">
+    Appends the new data point:
+    
+    - If an entry for today already exists, updates it
+    - Otherwise, pushes a new entry
+    - Writes the updated history back to disk
+    - Commits and pushes changes via GitHub Actions
+  </Step>
+</Steps>
+
+## GitHub Actions Workflow
+
+The workflow file `.github/workflows/update-frontier.yml` orchestrates automatic updates:
+
+```yaml
+name: Update GitHub Frontier
+
+on:
+  schedule:
+    - cron: '0 */3 * * *'  # Every 3 hours
+  workflow_dispatch: {}     # Manual trigger
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+      - run: npm ci
+      - name: Update frontier
+        run: npx tsx scripts/update-frontier.ts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit and push
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "chore: daily frontier update"
+          file_pattern: src/data/history.json
+```
+
+### Schedule Frequency
+
+- **Automatic runs**: Every 3 hours via cron schedule
+- **Manual trigger**: Available via GitHub Actions UI (`workflow_dispatch`)
+
+### Authentication
+
+The workflow uses `GITHUB_TOKEN` for API access:
+- **With token**: 5,000 requests/hour rate limit
+- **Without token**: 60 requests/hour (very slow)
+
+<Warning>
+  The script has an 8-minute runtime cap to prevent timeout issues in GitHub Actions.
+</Warning>
+
+## Rate Limiting & Retry Logic
+
+The script handles GitHub API rate limits gracefully:
+
+```typescript
+async function fetchUser(id: number): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetch(`https://api.github.com/user/${id}`);
+    
+    if (res.status === 200) return true;
+    if (res.status === 404) return false;
+    
+    // Rate limited - wait and retry
+    if (res.status === 403 || res.status === 429) {
+      const retryAfter = parseInt(res.headers.get("retry-after") || "60", 10);
+      await new Promise(r => setTimeout(r, retryAfter * 1000));
+      continue;
+    }
+  }
+  return false;
+}
+```
+
+## Running Updates Locally
+
+You can test the update script on your local machine:
+
+<Steps>
+  <Step title="Set GitHub token (optional)">
+    For higher rate limits, export a GitHub personal access token:
+    
+    ```bash
+    export GITHUB_TOKEN=ghp_your_token_here
+    ```
+  </Step>
+
+  <Step title="Run the script">
+    Execute the update script with tsx:
+    
+    ```bash
+    npx tsx scripts/update-frontier.ts
+    ```
+    
+    You'll see output like:
+    ```
+    === GitHub Frontier Update ===
+    Time: 2026-03-01T12:00:00.000Z
+    Auth: token present (5000 req/hr)
+    Last known frontier: 262206000
+    Searching for frontier between 262206000 and 267206000...
+      Found valid ID: 262500000
+    New frontier: 262500123
+    New estimate: 214,583,441
+    Daily new IDs: 294,123
+    ```
+  </Step>
+
+  <Step title="Review changes">
+    Check the updated `src/data/history.json` file:
+    
+    ```bash
+    git diff src/data/history.json
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  Local updates won't automatically commit or deploy. You'll need to manually commit changes if desired.
+</Note>
+
+## Data Access in Code
+
+The application imports data files as static JSON:
+
+```typescript
+// src/lib/data.ts
+import baseline from "@/data/baseline.json";
+import history from "@/data/history.json";
+
+export function getLatestEstimate(): number {
+  return history[history.length - 1].estimated_total;
+}
+
+export function getLatestFrontier(): number {
+  return history[history.length - 1].frontier_id;
+}
+```
+
+Next.js bundles these files at build time, so updates require a new deployment.
+
+## Update Frequency Tradeoffs
+
+| Frequency | Pros | Cons |
+|-----------|------|------|
+| **Every 3 hours** | Fresh data, catches growth spikes | Higher API usage |
+| **Daily** | Balanced, sufficient for trends | May miss intraday patterns |
+| **Weekly** | Minimal API load | Stale data, poor UX |
+
+The current **3-hour interval** balances freshness with API efficiency.
+
+## Monitoring Updates
+
+To check if updates are running:
+
+1. Visit the **Actions** tab in your GitHub repository
+2. Look for "Update GitHub Frontier" workflow runs
+3. Check recent commits for `chore: daily frontier update`
+4. Review the "Realtime Dashboard" page on the live site
+
+## Next Steps
+
+- Review [Deployment](/development/deployment) to understand how data updates trigger rebuilds
+- Explore the [Methodology](/methodology/overview) to understand the stratified sampling approach
+- Check [API Endpoints](/technical/api-endpoints) for data access patterns

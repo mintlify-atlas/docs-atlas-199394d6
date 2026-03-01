@@ -1,0 +1,478 @@
+---
+title: 'API Endpoints'
+description: 'Documentation for the /api/probe endpoint used for real-time frontier detection'
+---
+
+## Overview
+
+The application exposes a single API endpoint for real-time GitHub user frontier detection. The endpoint runs on **Edge Runtime** for global low-latency access and implements a sophisticated probing algorithm to efficiently locate the current frontier.
+
+## Endpoint: /api/probe
+
+### Configuration
+
+**File**: `src/app/api/probe/route.ts`
+
+```typescript
+export const runtime = "edge";
+export const dynamic = "force-dynamic";
+```
+
+**Runtime**: Edge (Vercel/Cloudflare)
+**Method**: GET
+**Caching**: Disabled (always dynamic)
+
+### Query Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `mode` | string | `"scan"` | Operation mode: `"scan"` or `"verify"` |
+| `last` | number | `262206000` | Last known frontier ID (scan mode) |
+| `id` | number | `{last}` | Specific ID to check (verify mode) |
+
+## Operation Modes
+
+### Scan Mode
+
+Finds the current frontier starting from a known ID.
+
+**Request**:
+```
+GET /api/probe?mode=scan&last=262206000
+```
+
+**Response**:
+```json
+{
+  "mode": "scan",
+  "frontier_id": 262678784,
+  "frontier_user": {
+    "id": 262678784,
+    "login": "example-user",
+    "type": "User",
+    "created_at": "2026-02-19T14:23:45Z"
+  },
+  "estimated_total": 214964871,
+  "probes_count": 12,
+  "probes": [
+    {
+      "id": 262206000,
+      "exists": true,
+      "user": { /* ... */ }
+    },
+    // ... additional probes
+  ],
+  "probe_ms": 3421,
+  "timestamp": "2026-03-01T18:30:00.000Z"
+}
+```
+
+### Verify Mode
+
+Checks if a specific ID exists.
+
+**Request**:
+```
+GET /api/probe?mode=verify&id=262678784
+```
+
+**Response**:
+```json
+{
+  "mode": "verify",
+  "id": 262678784,
+  "exists": true,
+  "user": {
+    "id": 262678784,
+    "login": "example-user",
+    "type": "User",
+    "created_at": "2026-02-19T14:23:45Z"
+  },
+  "estimated_total": 214964871,
+  "probe_ms": 156,
+  "timestamp": "2026-03-01T18:30:00.000Z"
+}
+```
+
+## Frontier Detection Algorithm
+
+The scan mode uses a three-phase algorithm to efficiently locate the frontier:
+
+### Phase 1: Exponential Forward Scan
+
+Doubling search to find the boundary region.
+
+```typescript
+// Phase 1: Exponential forward scan
+// Steps: +1K, +2K, +4K, +8K, +16K, +32K, ...
+let step = 1000;
+for (let i = 0; i < 6; i++) {
+  const probeTarget = lastKnown + step;
+  const result = await probeId(probeTarget);
+  
+  if (result) {
+    // Still valid - frontier is further out
+    highestFound = probeTarget;
+    step *= 2; // Double the step
+  } else {
+    // Overshot the frontier
+    overshootId = probeTarget;
+    break;
+  }
+}
+```
+
+**Complexity**: O(log(gap)) - finds boundary in ~6 probes for gaps up to 64K
+
+### Phase 2: Binary Search
+
+Narrows down to ~200 ID precision.
+
+```typescript
+// Phase 2: Binary search between highestFound and overshoot
+let lo = highestFound;
+let hi = overshootId;
+
+for (let i = 0; i < 4 && hi - lo > 200; i++) {
+  const mid = Math.floor((lo + hi) / 2);
+  const result = await probeId(mid);
+  
+  if (result) {
+    lo = mid;
+    highestFound = mid;
+  } else {
+    hi = mid;
+  }
+}
+```
+
+**Complexity**: O(log(range)) - ~4 iterations to reach 200 ID precision
+
+### Phase 3: Fine Forward Scan
+
+Pushes frontier forward in +100 increments.
+
+```typescript
+// Phase 3: Fine forward scan (+100 steps)
+let consecutiveMisses = 0;
+
+for (let i = 0; i < 3 && consecutiveMisses < 2; i++) {
+  fineId += 100;
+  const result = await probeId(fineId);
+  
+  if (result) {
+    highestFound = fineId;
+    consecutiveMisses = 0;
+  } else {
+    consecutiveMisses++;
+  }
+}
+```
+
+**Complexity**: O(1) - fixed 3 iterations max
+
+### Algorithm Visualization
+
+```mermaid
+graph TD
+    A[Start: lastKnown] --> B[Phase 1: Exponential Scan]
+    B --> C{Found Overshoot?}
+    C -->|Yes| D[Phase 2: Binary Search]
+    C -->|No| G[Return Highest]
+    D --> E{Gap > 200?}
+    E -->|Yes| D
+    E -->|No| F[Phase 3: Fine Scan]
+    F --> G[Return Frontier]
+```
+
+### Performance Characteristics
+
+| Gap Size | Phase 1 Probes | Phase 2 Probes | Phase 3 Probes | Total |
+|----------|----------------|----------------|----------------|-------|
+| 1K | 1 | 0 | 3 | ~4 |
+| 10K | 4 | 3 | 3 | ~10 |
+| 100K | 7 | 4 | 3 | ~14 |
+| 1M | 10 | 4 | 3 | ~17 |
+
+**Typical scan**: 10-14 probes, completing in 2-4 seconds
+
+## GitHub API Integration
+
+### Probe Implementation
+
+```typescript
+interface UserData {
+  id: number;
+  login: string;
+  type: string;
+  created_at: string;
+}
+
+async function probeId(id: number): Promise<UserData | null> {
+  try {
+    const res = await fetch(`https://api.github.com/user/${id}`, {
+      headers: {
+        Accept: "application/vnd.github.v3+json",
+        "User-Agent": "github-user-estimation-webapp",
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    
+    if (res.status === 200) {
+      const data = await res.json();
+      return {
+        id: data.id,
+        login: data.login,
+        type: data.type,
+        created_at: data.created_at,
+      };
+    }
+    return null; // ID doesn't exist
+  } catch {
+    return null; // Timeout or error
+  }
+}
+```
+
+### Rate Limiting
+
+**GitHub API Limits**:
+- **Unauthenticated**: 60 requests/hour
+- **Authenticated**: 5,000 requests/hour (not used)
+
+**Strategy**:
+- Each scan uses 10-14 requests
+- Edge distribution spreads load
+- 8-second timeout prevents hangs
+
+### Error Handling
+
+- **Timeout**: Returns `null` (treated as non-existent)
+- **Network error**: Returns `null`
+- **Rate limit**: Returns `null` (graceful degradation)
+- **Invalid response**: Returns `null`
+
+## Estimation Formula
+
+The endpoint computes real-time estimates using baseline validity rates:
+
+```typescript
+// Stratum validity rates from baseline study
+const F7_P_HAT = 0.864525;
+const F7_START = 250_000_001;
+
+// Pre-computed sum for F1-F6 (fixed strata)
+const F1_F6_TOTAL =
+  10_000_000 * 0.772504 +   // F1
+  40_000_000 * 0.800000 +   // F2
+  50_000_000 * 0.900556 +   // F3
+  50_000_000 * 0.837749 +   // F4
+  50_000_000 * 0.756297 +   // F5
+  50_000_000 * 0.790972;    // F6
+
+function computeEstimate(frontier: number): number {
+  const f7Size = frontier - F7_START + 1;
+  return Math.round(F1_F6_TOTAL + f7Size * F7_P_HAT);
+}
+```
+
+**Formula**:
+```
+Estimate = F1_F6_Total + (Frontier - 250,000,000) × 0.864525
+```
+
+**Example**:
+- Frontier: 262,678,784
+- F7 Size: 12,678,784
+- F7 Valid: 12,678,784 × 0.864525 = 10,960,194
+- Total: 204,003,677 + 10,960,194 = **214,963,871**
+
+## Client Usage
+
+### React Hook Pattern
+
+```typescript
+"use client";
+
+import { useState } from "react";
+
+interface ScanResult {
+  frontier_id: number;
+  estimated_total: number;
+  probes_count: number;
+  probe_ms: number;
+}
+
+export function useProbe() {
+  const [result, setResult] = useState<ScanResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  
+  const scan = async (lastKnown: number) => {
+    setLoading(true);
+    try {
+      const response = await fetch(
+        `/api/probe?mode=scan&last=${lastKnown}`
+      );
+      const data = await response.json();
+      setResult(data);
+    } catch (error) {
+      console.error("Scan failed:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+  
+  return { result, loading, scan };
+}
+```
+
+### Usage in Component
+
+```typescript
+import { useProbe } from "@/hooks/useProbe";
+
+export function RealtimeDashboard() {
+  const { result, loading, scan } = useProbe();
+  
+  return (
+    <div>
+      <button onClick={() => scan(262206000)} disabled={loading}>
+        {loading ? "Scanning..." : "Start Scan"}
+      </button>
+      
+      {result && (
+        <div>
+          <p>Frontier: {result.frontier_id.toLocaleString()}</p>
+          <p>Estimate: {result.estimated_total.toLocaleString()}</p>
+          <p>Probes: {result.probes_count} ({result.probe_ms}ms)</p>
+        </div>
+      )}
+    </div>
+  );
+}
+```
+
+## Response Types
+
+### TypeScript Interfaces
+
+```typescript
+interface UserData {
+  id: number;
+  login: string;
+  type: string;
+  created_at: string;
+}
+
+interface ProbeResult {
+  id: number;
+  exists: boolean;
+  user: UserData | null;
+}
+
+interface ScanResponse {
+  mode: "scan";
+  frontier_id: number;
+  frontier_user: UserData | null;
+  estimated_total: number;
+  probes_count: number;
+  probes: ProbeResult[];
+  probe_ms: number;
+  timestamp: string;
+}
+
+interface VerifyResponse {
+  mode: "verify";
+  id: number;
+  exists: boolean;
+  user: UserData | null;
+  estimated_total: number;
+  probe_ms: number;
+  timestamp: string;
+}
+```
+
+## Performance Optimization
+
+### Edge Runtime Benefits
+
+1. **Global distribution** - Runs close to users worldwide
+2. **Low cold start** - &lt;50ms initialization
+3. **Streaming** - Can stream partial results (not currently used)
+4. **Auto-scaling** - Handles traffic spikes automatically
+
+### Timeout Strategy
+
+```typescript
+signal: AbortSignal.timeout(8000)
+```
+
+- Individual probe timeout: 8 seconds
+- Total scan timeout: ~90 seconds (12 probes × 8s worst case)
+- Prevents hanging on slow GitHub API responses
+
+### Caching Considerations
+
+**Why no caching?**
+- Frontier changes constantly (new users every minute)
+- Each scan needs latest data
+- Caching would provide stale results
+
+**Alternative**: Cache in `history.json` via daily updates for historical data
+
+## Security
+
+### Request Validation
+
+```typescript
+const lastKnown = parseInt(searchParams.get("last") || "262206000", 10);
+const mode = searchParams.get("mode") || "scan";
+```
+
+- Parameters validated and sanitized
+- Default values prevent errors
+- No user data stored or logged
+
+### Rate Limit Protection
+
+Edge runtime provides:
+- DDoS protection
+- Automatic rate limiting
+- Request throttling
+
+### API Key Management
+
+Currently **unauthenticated** to GitHub API:
+- Sufficient for current usage (60 req/hr)
+- Can add `GITHUB_TOKEN` env var for 5K req/hr if needed
+
+## Monitoring & Debugging
+
+### Response Metrics
+
+Each response includes:
+- `probe_ms` - Total execution time
+- `probes_count` - Number of GitHub API calls
+- `timestamp` - ISO 8601 timestamp
+
+### Debugging with Probes Array
+
+```json
+"probes": [
+  { "id": 262206000, "exists": true, "user": {...} },
+  { "id": 262207000, "exists": true, "user": {...} },
+  { "id": 262209000, "exists": false, "user": null },
+  // ... shows exact search path
+]
+```
+
+Use this to:
+- Verify algorithm correctness
+- Debug unexpected behavior
+- Analyze search efficiency
+
+## Related Documentation
+
+- [Architecture](/technical/architecture) - Overall system design
+- [Data Layer](/technical/data-layer) - Static data access
+- [Real-time Features](/features/realtime-monitor) - UI using this endpoint

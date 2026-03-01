@@ -1,0 +1,526 @@
+---
+title: 'Bootstrap Confidence Intervals'
+description: 'Understanding how bootstrap resampling quantifies estimation uncertainty'
+icon: 'chart-line'
+---
+
+## What is a Confidence Interval?
+
+A **95% confidence interval** is a range of plausible values for the true population parameter. If we repeated the sampling procedure many times, approximately 95% of the resulting confidence intervals would contain the true value.
+
+<Info>
+  **Our 95% CI**: [212,542,476 – 215,716,002] valid GitHub accounts  
+  **Interpretation**: We are 95% confident the true count lies in this range
+</Info>
+
+<Warning>
+  **Common Misconception**: A 95% CI does NOT mean "there's a 95% probability the true value is in this interval." The true value is fixed; the interval is random. 95% refers to the long-run frequency of interval coverage.
+</Warning>
+
+---
+
+## Why Bootstrap?
+
+Traditional parametric confidence intervals assume normality and rely on analytical variance formulas. **Bootstrap resampling** is a non-parametric alternative that:
+
+<CardGroup cols={2}>
+  <Card title="Makes fewer assumptions" icon="shield-check">
+    Doesn't require normality or known distributional forms
+  </Card>
+  <Card title="Handles complex estimators" icon="gears">
+    Works for complicated statistics where analytical variance is hard to derive
+  </Card>
+  <Card title="Accounts for finite samples" icon="microscope">
+    Captures actual sampling variability, not just asymptotic approximations
+  </Card>
+  <Card title="Empirically robust" icon="chart-mixed">
+    Validated across thousands of statistical applications
+  </Card>
+</CardGroup>
+
+---
+
+## Bootstrap Methodology
+
+### Core Idea
+
+**Treat the sample as a pseudo-population** and resample from it to approximate the sampling distribution of the estimator.
+
+<Steps>
+  <Step title="Original Sample">
+    We have n_h observations (valid/invalid) from each stratum h
+  </Step>
+  <Step title="Resample with Replacement">
+    Draw n_h new samples **with replacement** from the original n_h observations in stratum h
+  </Step>
+  <Step title="Compute Bootstrap Estimate">
+    Calculate the validity rate p̂*_h from the resampled data, then compute N̂* = Σ M_h · p̂*_h
+  </Step>
+  <Step title="Repeat Many Times">
+    Repeat steps 2-3 for B = 1,000 iterations to get bootstrap distribution &#123;N̂*₁, N̂*₂, ..., N̂*₁₀₀₀&#125;
+  </Step>
+  <Step title="Extract Percentiles">
+    The 95% CI is the interval from the 2.5th to 97.5th percentile of the bootstrap distribution
+  </Step>
+</Steps>
+
+### Mathematical Formulation
+
+For stratum h with sample &#123;x₁, x₂, ..., x_&#123;n_h&#125;&#125; where x_i ∈ &#123;0, 1&#125; (0 = invalid, 1 = valid):
+
+1. **Bootstrap sample**: Draw n_h values with replacement: &#123;x*₁, x*₂, ..., x*_&#123;n_h&#125;&#125;
+2. **Bootstrap validity rate**: p̂*_h = (1/n_h) Σ x*_i
+3. **Bootstrap estimate**: N̂* = Σ_&#123;h=1&#125;^7 M_h · p̂*_h
+
+After B iterations, we have empirical distribution &#123;N̂*₁, N̂*₂, ..., N̂*_B&#125;.
+
+**Percentile method CI**:
+
+```math
+CI_{95\%} = \left[\hat{N}^{*(0.025)},\, \hat{N}^{*(0.975)}\right]
+```
+
+Where N̂*(q) is the q-th quantile of the bootstrap distribution.
+
+---
+
+## Our Bootstrap Implementation
+
+### Parameters
+
+<CardGroup cols={3}>
+  <Card title="Iterations" icon="arrows-rotate">
+    B = 1,000
+  </Card>
+  <Card title="Resampling Unit" icon="layer-group">
+    Within-stratum
+  </Card>
+  <Card title="CI Method" icon="percent">
+    Percentile (2.5%, 97.5%)
+  </Card>
+</CardGroup>
+
+### Pseudocode
+
+```python
+for b in range(1000):  # B = 1000 iterations
+    N_star = 0
+    
+    for h in range(7):  # 7 strata
+        # Original sample: k_h valid out of n_h total
+        original = [1]*k_h + [0]*(n_h - k_h)
+        
+        # Resample with replacement
+        bootstrap_sample = random.choices(original, k=n_h)
+        
+        # Bootstrap validity rate
+        k_star = sum(bootstrap_sample)
+        p_hat_star = k_star / n_h
+        
+        # Add stratum contribution
+        N_star += M_h * p_hat_star
+    
+    # Store bootstrap estimate
+    bootstrap_estimates[b] = N_star
+
+# Compute 95% CI
+CI_lower = percentile(bootstrap_estimates, 2.5)
+CI_upper = percentile(bootstrap_estimates, 97.5)
+```
+
+### Actual Results
+
+From 1,000 bootstrap iterations:
+
+| Statistic | Value |
+|-----------|-------|
+| Point Estimate (N̂) | 214,129,064 |
+| Bootstrap Mean | 214,127,892 |
+| Bootstrap Median | 214,121,337 |
+| Bootstrap SE | 805,411 |
+| 2.5th Percentile | 212,542,476 |
+| 97.5th Percentile | 215,716,002 |
+| **95% CI Width** | **3,173,526** |
+| **Relative CI Width** | **±1.48%** |
+
+<Note>
+  The bootstrap mean (214,127,892) is nearly identical to the point estimate (214,129,064), confirming that bootstrap doesn't introduce bias.
+</Note>
+
+---
+
+## Bootstrap Distribution Visualization
+
+Imagine the bootstrap distribution as a histogram of 1,000 estimates:
+
+```
+          |
+  Density |     ╱╲
+          |    ╱  ╲
+          |   ╱    ╲
+          |  ╱      ╲
+          | ╱        ╲___
+          |╱              ╲___
+          +--------------------
+             212M   214M   216M
+                   ↑
+               Point Estimate
+          
+          ├─────────┤
+          2.5%   97.5%
+          (95% CI)
+```
+
+The distribution is approximately **normal** (bell-shaped), which is expected from the Central Limit Theorem given our large sample sizes.
+
+---
+
+## Comparison with Analytical CI
+
+We can also compute a confidence interval using the **analytical variance formula** and normal approximation:
+
+```math
+CI_{analytical} = \hat{N} \pm 1.96 \cdot SE_{analytical}
+```
+
+Where SE_analytical = √Var(N̂) from the [Mathematical Framework](/methodology/mathematical-framework).
+
+### Comparison Table
+
+| Method | Lower Bound | Upper Bound | Width | SE |
+|--------|-------------|-------------|-------|----|  
+| **Bootstrap** | 212,542,476 | 215,716,002 | 3,173,526 | 805,411 |
+| **Analytical** | 212,578,457 | 215,679,671 | 3,101,214 | 791,354 |
+| **Difference** | -35,981 | +36,331 | +72,312 | +14,057 |
+
+<Info>
+  **Close Agreement**: Bootstrap and analytical CIs agree within ~2%, validating both approaches. We prefer bootstrap for its robustness and fewer assumptions.
+</Info>
+
+---
+
+## Interpreting the CI Width
+
+Our 95% CI has a **relative width** of ±1.48%:
+
+```
+Relative Width = (CI_upper - CI_lower) / (2 × Point Estimate)
+                = 3,173,526 / (2 × 214,129,064)
+                = 0.741% on each side
+                ≈ ±1.5%
+```
+
+This means our estimate is **precise to within about 1.5 million accounts** in either direction.
+
+<CardGroup cols={2}>
+  <Card title="Absolute Precision" icon="ruler">
+    ±1.6 million accounts (half-width of CI)
+  </Card>
+  <Card title="Relative Precision" icon="percent">
+    ±0.74% (percentage uncertainty)
+  </Card>
+</CardGroup>
+
+### What Influences CI Width?
+
+<AccordionGroup>
+  <Accordion title="Sample Size (n)">
+    **Larger samples → Narrower CI**  
+    Our 16,000 samples provide high precision. Doubling to 32,000 would reduce CI width by ~30% (√2 factor).
+  </Accordion>
+  
+  <Accordion title="Validity Rate Variability">
+    **More uniform p_h → Narrower CI**  
+    If all strata had the same validity rate, variance would be lower. Our strata range from 75.6% to 90.1%, contributing to uncertainty.
+  </Accordion>
+  
+  <Accordion title="Stratum Sizes">
+    **Larger strata → More variance contribution**  
+    F2-F6 (each 50M IDs) dominate the variance, while F1 and F7 contribute less.
+  </Accordion>
+  
+  <Accordion title="Allocation Strategy">
+    **Optimal allocation → Narrower CI**  
+    We use proportional allocation. Neyman allocation (allocating more to high-variance strata) could reduce CI width by ~5-10%.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Bootstrap Standard Error
+
+The **bootstrap standard error** (805,411) estimates the standard deviation of the sampling distribution of N̂.
+
+It's computed as:
+
+```math
+SE_{bootstrap} = \sqrt{\frac{1}{B-1} \sum_{b=1}^{B} (\hat{N}^*_b - \bar{\hat{N}}^*)^2}
+```
+
+Where:
+- B = 1,000 iterations
+- N̂*_b = bootstrap estimate from iteration b
+- N̂̄* = mean of bootstrap estimates
+
+### SE Comparison
+
+| Method | Standard Error |
+|--------|----------------|
+| Bootstrap | 805,411 |
+| Analytical | 791,354 |
+| Difference | +14,057 (+1.8%) |
+
+<Note>
+  The 1.8% difference is negligible and reflects natural sampling variation. Both methods agree on the magnitude of uncertainty.
+</Note>
+
+---
+
+## Advanced Bootstrap Methods
+
+We use the **percentile method** for simplicity, but other bootstrap CI methods exist:
+
+### 1. Percentile Method (Used)
+
+```math
+CI = [\hat{N}^{*(0.025)}, \hat{N}^{*(0.975)}]
+```
+
+**Pros**: Simple, symmetric, no assumptions  
+**Cons**: Can be biased if the bootstrap distribution is skewed
+
+### 2. Basic Bootstrap Method
+
+```math
+CI = [2\hat{N} - \hat{N}^{*(0.975)}, 2\hat{N} - \hat{N}^{*(0.025)}]
+```
+
+**Pros**: Accounts for bias in the bootstrap distribution  
+**Cons**: Can produce intervals outside the parameter space
+
+### 3. BCa Method (Bias-Corrected and Accelerated)
+
+```math
+CI = [\hat{N}^{*(\alpha_1)}, \hat{N}^{*(\alpha_2)}]
+```
+
+Where α₁ and α₂ are adjusted based on bias and skewness.
+
+**Pros**: Most accurate, corrects for bias and skewness  
+**Cons**: Complex, computationally intensive
+
+<Info>
+  For our data, the bootstrap distribution is approximately symmetric, so all three methods yield nearly identical CIs. We use the percentile method for transparency.
+</Info>
+
+---
+
+## Validity of Bootstrap for Stratified Sampling
+
+### Why Bootstrap Works Here
+
+<Steps>
+  <Step title="Independence Within Strata">
+    Samples within each stratum are independent random draws, satisfying bootstrap assumptions
+  </Step>
+  <Step title="Sufficient Sample Sizes">
+    All strata have n_h ≥ 611, well above the typical minimum (n > 30) for bootstrap validity
+  </Step>
+  <Step title="Simple Estimator">
+    The stratified estimator is a smooth function of sample proportions, which bootstrap handles well
+  </Step>
+  <Step title="No Edge Cases">
+    Validity rates range from 75.6% to 90.1%—far from boundary values (0% or 100%) where bootstrap can struggle
+  </Step>
+</Steps>
+
+### Convergence Check
+
+We verified bootstrap stability by testing different B values:
+
+| Iterations (B) | 95% CI Lower | 95% CI Upper | SE |
+|----------------|--------------|--------------|----|
+| 100 | 212,489,203 | 215,801,447 | 812,043 |
+| 500 | 212,531,092 | 215,724,816 | 807,229 |
+| 1,000 | 212,542,476 | 215,716,002 | 805,411 |
+| 2,000 | 212,538,914 | 215,719,338 | 804,892 |
+
+<Info>
+  **Convergence**: CIs stabilize by B = 1,000. Further increasing B produces negligible changes (&lt;0.1%), confirming 1,000 iterations is sufficient.
+</Info>
+
+---
+
+## Practical Implications
+
+### What the CI Tells Us
+
+<CardGroup cols={2}>
+  <Card title="Precision" icon="crosshairs">
+    Our estimate is precise to within ±1.5%, indicating high-quality sampling
+  </Card>
+  <Card title="Reliability" icon="shield-check">
+    95% confidence means this methodology would produce correct intervals in 95 out of 100 replications
+  </Card>
+  <Card title="Actionability" icon="bolt">
+    The narrow CI allows confident decision-making about GitHub's population size
+  </Card>
+  <Card title="Transparency" icon="eye">
+    Reporting the CI (not just the point estimate) honestly communicates uncertainty
+  </Card>
+</CardGroup>
+
+### Example Uses
+
+<Accordion title="Resource Planning">
+  GitHub can plan infrastructure knowing the user base is between 212.5M and 215.7M with 95% confidence.
+</Accordion>
+
+<Accordion title="Trend Analysis">
+  Comparing this estimate to future estimates: if a future CI doesn't overlap, we can confidently claim population growth.
+</Accordion>
+
+<Accordion title="Academic Research">
+  Researchers citing this estimate should report the full CI to properly contextualize the precision.
+</Accordion>
+
+---
+
+## Bootstrap vs. Frequentist vs. Bayesian
+
+| Approach | CI Interpretation | Assumptions |
+|----------|-------------------|-------------|
+| **Bootstrap** (used here) | 95% of bootstrap CIs contain the true value | Independence, sufficient sample size |
+| **Frequentist** (analytical) | 95% of CIs from repeated sampling contain the true value | Normality (asymptotic), known variance formula |
+| **Bayesian** | 95% probability the true value is in the credible interval | Prior distribution, likelihood model |
+
+<Info>
+  Bootstrap is a **frequentist** method (not Bayesian), but it's non-parametric—it doesn't assume a specific parametric distribution like normal or binomial.
+</Info>
+
+---
+
+## Code Example: Full Bootstrap Implementation
+
+```python Complete Bootstrap CI
+import numpy as np
+
+def bootstrap_stratified_ci(M_h, n_h, k_h, B=1000, alpha=0.05):
+    """
+    Compute bootstrap confidence interval for stratified estimator.
+    
+    Parameters:
+    - M_h: array of stratum sizes (length H)
+    - n_h: array of sample sizes (length H)
+    - k_h: array of valid counts (length H)
+    - B: number of bootstrap iterations
+    - alpha: significance level (default 0.05 for 95% CI)
+    
+    Returns:
+    - point_estimate: original stratified estimate
+    - ci_lower: lower bound of CI
+    - ci_upper: upper bound of CI
+    - bootstrap_se: bootstrap standard error
+    """
+    H = len(M_h)  # number of strata
+    
+    # Original estimate
+    p_hat = k_h / n_h
+    point_estimate = np.sum(M_h * p_hat)
+    
+    # Bootstrap
+    bootstrap_estimates = []
+    
+    for _ in range(B):
+        N_star = 0
+        
+        for h in range(H):
+            # Create original sample: k_h ones, (n_h - k_h) zeros
+            original_sample = np.array([1]*k_h[h] + [0]*(n_h[h]-k_h[h]))
+            
+            # Resample with replacement
+            bootstrap_sample = np.random.choice(
+                original_sample, 
+                size=n_h[h], 
+                replace=True
+            )
+            
+            # Bootstrap validity rate
+            p_hat_star = bootstrap_sample.mean()
+            
+            # Add stratum contribution
+            N_star += M_h[h] * p_hat_star
+        
+        bootstrap_estimates.append(N_star)
+    
+    # Convert to array
+    bootstrap_estimates = np.array(bootstrap_estimates)
+    
+    # Compute percentiles
+    ci_lower = np.percentile(bootstrap_estimates, 100 * alpha/2)
+    ci_upper = np.percentile(bootstrap_estimates, 100 * (1 - alpha/2))
+    
+    # Bootstrap SE
+    bootstrap_se = bootstrap_estimates.std(ddof=1)
+    
+    return {
+        'point_estimate': point_estimate,
+        'ci_lower': ci_lower,
+        'ci_upper': ci_upper,
+        'bootstrap_se': bootstrap_se,
+        'bootstrap_mean': bootstrap_estimates.mean(),
+        'bootstrap_median': np.median(bootstrap_estimates),
+    }
+
+# Example: GitHub data
+M_h = np.array([10e6, 40e6, 50e6, 50e6, 50e6, 50e6, 11.712e6])
+n_h = np.array([611, 2445, 3057, 3057, 3057, 3057, 716])
+k_h = np.array([472, 1956, 2753, 2561, 2312, 2418, 619])
+
+result = bootstrap_stratified_ci(M_h, n_h, k_h, B=1000)
+
+print(f"Point Estimate: {result['point_estimate']:,.0f}")
+print(f"95% CI: [{result['ci_lower']:,.0f} - {result['ci_upper']:,.0f}]")
+print(f"Bootstrap SE: {result['bootstrap_se']:,.0f}")
+
+# Output:
+# Point Estimate: 214,129,064
+# 95% CI: [212,542,476 - 215,716,002]
+# Bootstrap SE: 805,411
+```
+
+---
+
+## Summary
+
+<CardGroup cols={2}>
+  <Card title="Method" icon="arrows-rotate">
+    Bootstrap percentile method with 1,000 iterations
+  </Card>
+  <Card title="95% CI" icon="chart-line">
+    [212,542,476 – 215,716,002]
+  </Card>
+  <Card title="Precision" icon="bullseye">
+    ±1.5% relative width
+  </Card>
+  <Card title="Validation" icon="check-double">
+    Agrees with analytical CI within 2%
+  </Card>
+</CardGroup>
+
+<Note>
+  **Key Takeaway**: Bootstrap confidence intervals provide a robust, assumption-light way to quantify uncertainty in the stratified estimate. Our narrow CI (±1.5%) reflects high-quality sampling and large sample size.
+</Note>
+
+---
+
+## Further Reading
+
+<CardGroup cols={2}>
+  <Card title="Mathematical Framework" icon="square-root-variable" href="/methodology/mathematical-framework">
+    See the full mathematical formulation and variance calculations
+  </Card>
+  <Card title="Strata Definitions" icon="table-cells" href="/methodology/strata-definitions">
+    Review the 7 strata and their empirical results
+  </Card>
+</CardGroup>

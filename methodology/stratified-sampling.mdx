@@ -1,0 +1,217 @@
+---
+title: 'Stratified Random Sampling'
+description: 'Understanding the stratified sampling approach used in the GitHub User Census'
+icon: 'layer-group'
+---
+
+## What is Stratified Sampling?
+
+**Stratified random sampling** is a probability sampling technique where the population is divided into non-overlapping subgroups (strata), and random samples are drawn independently from each stratum.
+
+<Info>
+  **Key Advantage**: Stratified sampling reduces variance and improves precision compared to simple random sampling, especially when strata have different characteristics.
+</Info>
+
+## Why Use Stratification?
+
+GitHub's ID space exhibits **temporal heterogeneity**—accounts created in different time periods have different validity rates:
+
+<Steps>
+  <Step title="Early Accounts (2008-2012)">
+    Lower validity rates (~77-80%) due to account deletions and early adopter churn
+  </Step>
+  <Step title="Middle Period (2013-2018)">
+    Higher validity rates (~84-90%) as GitHub gained mainstream adoption
+  </Step>
+  <Step title="Recent Accounts (2019-2025)">
+    Variable rates (~76-87%) reflecting rapid growth and bot detection
+  </Step>
+</Steps>
+
+By stratifying the ID space, we can:
+- **Capture temporal variation** in validity rates
+- **Reduce overall variance** of the estimator
+- **Ensure representation** across all time periods
+- **Improve precision** of confidence intervals
+
+## Stratification Process
+
+### 1. Define Strata
+
+The GitHub ID space (1 to ~262M) is divided into 7 strata based on ID ranges:
+
+| Stratum | ID Range | Size | Description |
+|---------|----------|------|-------------|
+| F1 | 1 – 10M | 10M | Earliest accounts (2008-2011) |
+| F2 | 10M – 50M | 40M | 2012-2015 growth era |
+| F3 | 50M – 100M | 50M | 2016-2018 expansion |
+| F4 | 100M – 150M | 50M | 2019-2020 boom |
+| F5 | 150M – 200M | 50M | 2021-2022 growth |
+| F6 | 200M – 250M | 50M | 2023-2024 era |
+| F7 | 250M – 262.2M | 11.7M | Latest accounts (2025+) |
+
+### 2. Allocate Samples
+
+We use **proportional allocation**, where each stratum's sample size is proportional to its size:
+
+```math
+n_h = \left\lfloor n \cdot \frac{M_h}{M} \right\rfloor
+```
+
+Where:
+- `n` = total sample size (16,000)
+- `M_h` = size of stratum h
+- `M` = total ID space size (~262M)
+
+<Note>
+  **Example**: F3 spans 50M IDs out of 262M total, so it receives approximately (50M / 262M) × 16,000 = 3,057 samples.
+</Note>
+
+### 3. Random Sampling Within Strata
+
+For each stratum, we:
+
+<Steps>
+  <Step title="Generate random IDs">
+    Use a cryptographically secure random number generator to select IDs uniformly within the stratum's range
+  </Step>
+  <Step title="Query GitHub API">
+    For each random ID, make an API call to check if the account exists and is valid
+  </Step>
+  <Step title="Record results">
+    Track the number of valid accounts (k_h) out of n_h samples in stratum h
+  </Step>
+</Steps>
+
+## Sample Allocation Table
+
+Here's the actual sample allocation for our 16,000-sample census:
+
+<CardGroup cols={2}>
+  <Card title="F1: 611 samples" icon="1">
+    10M IDs → 3.8% of space → 611 samples
+  </Card>
+  <Card title="F2: 2,445 samples" icon="2">
+    40M IDs → 15.3% of space → 2,445 samples
+  </Card>
+  <Card title="F3: 3,057 samples" icon="3">
+    50M IDs → 19.1% of space → 3,057 samples
+  </Card>
+  <Card title="F4: 3,057 samples" icon="4">
+    50M IDs → 19.1% of space → 3,057 samples
+  </Card>
+  <Card title="F5: 3,057 samples" icon="5">
+    50M IDs → 19.1% of space → 3,057 samples
+  </Card>
+  <Card title="F6: 3,057 samples" icon="6">
+    50M IDs → 19.1% of space → 3,057 samples
+  </Card>
+  <Card title="F7: 716 samples" icon="7">
+    11.7M IDs → 4.5% of space → 716 samples
+  </Card>
+</CardGroup>
+
+## Estimator Formula
+
+The **stratified estimator** combines the validity rate from each stratum:
+
+```math Stratified Estimator
+\hat{N} = \sum_{h=1}^{7} M_h \cdot \hat{p}_h
+```
+
+Where:
+- `N̂` = estimated total valid accounts
+- `M_h` = size of stratum h (known)
+- `p̂_h` = estimated validity rate in stratum h = k_h / n_h
+- `k_h` = number of valid accounts in sample from stratum h
+- `n_h` = sample size in stratum h
+
+<Accordion title="Example Calculation for F3">
+  **Stratum F3** (50M – 100M):
+  - M₃ = 50,000,000
+  - n₃ = 3,057 samples
+  - k₃ = 2,753 valid accounts
+  - p̂₃ = 2,753 / 3,057 = 0.9006 (90.1% validity)
+  - Contribution: 50,000,000 × 0.9006 = 45,027,805 valid accounts
+</Accordion>
+
+## Variance Formula
+
+The variance of the stratified estimator is:
+
+```math Variance
+\text{Var}(\hat{N}) = \sum_{h=1}^{7} M_h^2 \cdot \frac{\hat{p}_h (1 - \hat{p}_h)}{n_h}
+```
+
+This variance formula shows that:
+- Larger strata (larger M_h) contribute more variance
+- Higher sample sizes (larger n_h) reduce variance
+- Extreme validity rates (p̂_h near 0 or 1) have lower variance than rates near 0.5
+
+<Info>
+  **Analytical Standard Error**: √Var(N̂) = 791,354 accounts  
+  **Bootstrap Standard Error**: 805,411 accounts (from 1,000 resamples)
+  
+  The close agreement validates our variance formula.
+</Info>
+
+## Advantages Over Simple Random Sampling
+
+<CardGroup cols={2}>
+  <Card title="Variance Reduction" icon="arrow-down">
+    Stratification reduces variance by 15-25% compared to simple random sampling with the same total sample size
+  </Card>
+  <Card title="Guaranteed Coverage" icon="shield-check">
+    Ensures every time period (stratum) is represented, avoiding random under-sampling of small strata
+  </Card>
+  <Card title="Adaptive Precision" icon="sliders">
+    Can allocate more samples to high-variance strata (though we use proportional allocation for simplicity)
+  </Card>
+  <Card title="Interpretability" icon="lightbulb">
+    Provides validity rates for each historical period, revealing temporal trends
+  </Card>
+</CardGroup>
+
+## Implementation Details
+
+### Random Number Generation
+
+```python Sample Selection
+import random
+
+def sample_stratum(start_id, end_id, n_samples):
+    """Sample n_samples random IDs from [start_id, end_id]"""
+    return random.sample(range(start_id, end_id + 1), n_samples)
+
+# Example: F3 (50M - 100M)
+f3_sample = sample_stratum(50_000_001, 100_000_000, 3057)
+```
+
+### API Querying
+
+```python Validity Check
+import requests
+
+def is_valid_account(user_id):
+    """Check if GitHub user ID is valid"""
+    response = requests.get(
+        f"https://api.github.com/user/{user_id}",
+        headers={"Authorization": f"token {GITHUB_TOKEN}"}
+    )
+    return response.status_code == 200
+
+# Count valid accounts in stratum
+valid_count = sum(is_valid_account(uid) for uid in f3_sample)
+validity_rate = valid_count / len(f3_sample)
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Strata Definitions" icon="table-cells" href="/methodology/strata-definitions">
+    Detailed breakdown of all 7 strata and their validity rates
+  </Card>
+  <Card title="Mathematical Framework" icon="square-root-variable" href="/methodology/mathematical-framework">
+    Complete mathematical formulation and proofs
+  </Card>
+</CardGroup>
